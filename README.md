@@ -18,7 +18,10 @@ MediaTek MT6897/MT8792, NT36532 touchscreen. Maintainer: **XenoOP**.
 - Built-in scrolling Credits, Translators and Changelog under About, without external text-file dependencies.
 - Native 120 Hz mode selection, MediaTek mode-index handling and smoother time-based scrolling.
 - Recovery ADB, Windows MTP transfers and fastbootd entry/return verified on-device.
-- Metadata and user-0 decryption verified with the tested Android 17 One UI port.
+- Metadata and user-0 decryption verified on stock Android 14/15/16, MagicOS 10
+  Android 16, OriginOS Android 16, ColorOS Android 16/17, HyperOS Android 17 and
+  One UI 9 Android 17 while retaining the TB373FU vendor/boot firmware family.
+- Plaintext/DFE userdata detection and same-session MTP refresh after Format Data verified on-device.
 - Driver-preserving vendor_boot repacking, validated ramdisk framing and corrected HAL manifests.
 - Audited Mount/backup targets, consistent partition labels and guarded crypto-mapper release before Format Data.
 - Active-ROM crypto profile detection, normal Metadata recovery before inspection, and a no-upgrade key verification gate.
