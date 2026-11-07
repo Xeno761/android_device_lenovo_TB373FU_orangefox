@@ -384,6 +384,7 @@ struct Context {
     std::string fstab_path;
     std::string fstab_contents;
     bool plaintext = false;
+    bool namespace_ready = false;
 
     bool Mount(const std::string& source, const std::string& target, bool require_clean,
                std::string* error) {
@@ -741,8 +742,11 @@ bool RawDataIsPlaintext(Context* context) {
 }
 
 bool Discover(Context* context, Profile* profile, std::string* error) {
-    if (unshare(CLONE_NEWNS) || mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr))
-        return Fail(error, "private_namespace_failed");
+    if (!context->namespace_ready) {
+        if (unshare(CLONE_NEWNS) || mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr))
+            return Fail(error, "private_namespace_failed");
+        context->namespace_ready = true;
+    }
     const std::string suffix = GetProperty("ro.boot.slot_suffix", "");
     if (suffix != "_a" && suffix != "_b") return Fail(error, "unknown_booted_slot");
     const auto gsi = GetProperty("ro.gsid.image_running", "0");
@@ -1028,10 +1032,30 @@ int Run(const std::string& mode) {
         read_end.reset();
         Profile profile;
         std::string error;
-        // Preparation alone performs the normal global Metadata mount. All
-        // discovery mappings/mounts after this are private and read-only.
-        bool ok = !prepare || MountMetadataForStartup(&error);
-        if (ok) ok = Discover(&context, &profile, &error);
+        // Plaintext userdata does not require Metadata or KeyMint. Probe it in
+        // a private namespace before encrypted-storage checkpoint checks.
+        bool ok = true;
+        if (prepare) {
+            if (unshare(CLONE_NEWNS) || mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr)) {
+                ok = Fail(&error, "private_namespace_failed");
+            } else {
+                context.namespace_ready = true;
+                if (RawDataIsPlaintext(&context)) {
+                    context.plaintext = true;
+                    context.fstab_path = "generated:plaintext";
+                    context.fstab_contents =
+                        "/dev/block/by-name/metadata /metadata f2fs "
+                        "noatime,nosuid,nodev,discard wait,check,formattable,first_stage_mount\n"
+                        "/dev/block/by-name/userdata /data f2fs "
+                        "noatime,nosuid,nodev,discard,noflush_merge,fsync_mode=nobarrier "
+                        "wait,check,formattable,quota,latemount,resize,reservedsize=128m,checkpoint=fs,fsverity\n";
+                    fprintf(stderr, "crypto_profile: detected plaintext userdata before metadata checks\n");
+                } else {
+                    ok = MountMetadataForStartup(&error);
+                }
+            }
+        }
+        if (ok && !context.plaintext) ok = Discover(&context, &profile, &error);
         std::string fstab_digest;
         if (ok) ok = WriteSelectedFstab(context.fstab_contents, &fstab_digest, &error);
         if (ok && verify && (GetProperty("ro.build.version.release", "") != profile.release ||
