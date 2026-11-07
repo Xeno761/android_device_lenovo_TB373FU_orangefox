@@ -48,6 +48,51 @@ The build preserves the supplied platform drivers, DTB, boot arguments and board
 the complete selected ramdisk stream, manifests, AVB integrity, crypto profile and baked resources.
 Use the final image from `RECOVERY_OUTPUT`, not intermediate images or ZIPs from Android build hooks.
 
+## Boot-chain compatibility
+
+Recovery runs with the active Android boot chain. Use a `boot.img`, `init_boot.img`, `dtbo.img`,
+and the PLATFORM fragment inside `vendor_boot.img` from the same TB373FU firmware family. These
+provide the kernel, modules, DTB/DTBO, generic ramdisk, TEE/RPMB drivers and boot-patch/root-of-trust
+state used by KeyMint. Mixing donor-device vendor or boot-chain images can boot yet still make
+encrypted data impossible to unlock.
+
+The released full `vendor_boot.img` preserves its tested PLATFORM fragment and changes only the
+RECOVERY fragment. A raw recovery CPIO is portable only to another compatible TB373FU vendor_boot;
+it does not make arbitrary firmware drivers compatible.
+
+## Repack a raw recovery fragment
+
+The release repack kit contains Linux and Windows/WSL wrappers. Keep these files in one directory:
+
+```text
+vendor_boot.img
+recovery.cpio.lz4
+repack_recovery.py
+repack_current_vendor_boot.py
+validate_recovery_image.py
+validate_ramdisk_stream.py
+repack_recovery.sh          # Linux
+repack_recovery.ps1         # Windows with WSL
+```
+
+Linux:
+
+```bash
+chmod +x repack_recovery.sh
+./repack_recovery.sh
+```
+
+Windows PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\repack_recovery.ps1
+```
+
+The wrapper creates `vendor_boot-repacked.img` atomically and refuses to overwrite existing output.
+It requires Python 3, `lz4`, `avbtool`, and the Python `zstandard`/`lz4` modules in Linux or WSL.
+The generic wrapper validates vendor_boot structure and preserves every non-recovery fragment, but
+cannot prove compatibility with an external boot/init_boot/DTBO set; use firmware-matching images.
+
 The current tested ROM uses release 17, OS patch 2026-08-05 and vendor/boot patch 2026-05-05.
 The detector accepts numeric Android 14-17 profiles but requires compatible vendor crypto
 components and safe storage state. Other ROMs and credential-protected CE require separate
