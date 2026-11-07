@@ -93,6 +93,26 @@ It requires Python 3, `lz4`, `avbtool`, and the Python `zstandard`/`lz4` modules
 The generic wrapper validates vendor_boot structure and preserves every non-recovery fragment, but
 cannot prove compatibility with an external boot/init_boot/DTBO set; use firmware-matching images.
 
+## Plaintext / DFE userdata
+
+Recovery probes raw userdata read-only in a private mount namespace. If it is a mountable F2FS or
+ext4 filesystem and the standard DE/CE roots have no fscrypt policy, recovery selects a dedicated
+`plaintext` state, removes encryption/keydirectory flags from its temporary authenticated fstab,
+and mounts raw `/dev/block/by-name/userdata` without starting KeyMint. Encrypted ROMs continue
+through the normal authenticated KeyMint path, so plaintext support does not weaken FBE handling.
+
+This recovery-only adaptation does not modify the installed vendor partition. Android itself must
+also use a DFE-compatible `/vendor/etc/fstab.mt6897` (raw userdata, with `fileencryption`,
+`metadata_encryption` and `keydirectory` flags removed), commonly supplied by a DFE package or a
+boot-time overlay. Otherwise Android vold can try to recreate encryption or fail to boot.
+
+Formatting raw userdata is destructive and is never performed automatically. Advanced users who
+have already backed up all data may create a clean plaintext F2FS filesystem manually:
+
+```sh
+make_f2fs -f -O encrypt,casefold,extra_attr -w 4096 /dev/block/by-name/userdata
+```
+
 The current tested ROM uses release 17, OS patch 2026-08-05 and vendor/boot patch 2026-05-05.
 The detector accepts numeric Android 14-17 profiles but requires compatible vendor crypto
 components and safe storage state. Other ROMs and credential-protected CE require separate

@@ -16,6 +16,7 @@
 #include <fstab/fstab.h>
 #include <libdm/dm.h>
 #include <liblp/liblp.h>
+#include <linux/fscrypt.h>
 #include <openssl/mem.h>
 #include <openssl/sha.h>
 
@@ -38,6 +39,7 @@
 #include <sstream>
 #include <string>
 #include <sys/mount.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
@@ -381,6 +383,7 @@ struct Context {
     std::string key_directory;
     std::string fstab_path;
     std::string fstab_contents;
+    bool plaintext = false;
 
     bool Mount(const std::string& source, const std::string& target, bool require_clean,
                std::string* error) {
@@ -662,6 +665,81 @@ bool ReadEncryptionPolicy(Context* context, std::string* error) {
     return true;
 }
 
+std::string FilterCommaList(const std::string& input,
+                            const std::vector<std::string>& rejected_prefixes) {
+    std::istringstream stream(input);
+    std::string item, output;
+    while (std::getline(stream, item, ',')) {
+        bool rejected = false;
+        for (const auto& prefix : rejected_prefixes)
+            if (item == prefix || item.compare(0, prefix.size(), prefix) == 0) rejected = true;
+        if (rejected || item.empty()) continue;
+        if (!output.empty()) output += ',';
+        output += item;
+    }
+    return output;
+}
+
+bool SanitizePlaintextFstab(Context* context, std::string* error) {
+    std::istringstream input(context->fstab_contents);
+    std::string line, output;
+    bool found_data = false;
+    while (std::getline(input, line)) {
+        std::istringstream fields(line);
+        std::vector<std::string> values;
+        std::string value;
+        while (fields >> value) values.push_back(value);
+        if (values.size() < 5) return Fail(error, "plaintext_fstab_parse_failed");
+        if (values[1] == "/data") {
+            values[0] = "/dev/block/by-name/userdata";
+            values[3] = FilterCommaList(values[3], {"inlinecrypt"});
+            values[4] = FilterCommaList(values[4], {"fileencryption=", "metadata_encryption=",
+                                                     "keydirectory=", "forceencrypt=", "encryptable="});
+            found_data = true;
+        }
+        for (size_t index = 0; index < values.size(); ++index) {
+            if (index) output += ' ';
+            output += values[index];
+        }
+        output += '\n';
+    }
+    if (!found_data) return Fail(error, "plaintext_data_entry_missing");
+    context->fstab_contents = output;
+    return true;
+}
+
+bool RawDataIsPlaintext(Context* context) {
+    const std::string mount_point = context->scratch + "/data_plain";
+    if (mkdir(mount_point.c_str(), 0700) != 0 && errno != EEXIST) return false;
+    constexpr unsigned long flags = MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC;
+    bool mounted = mount("/dev/block/by-name/userdata", mount_point.c_str(), "f2fs", flags,
+                         "norecovery") == 0;
+    if (!mounted)
+        mounted = mount("/dev/block/by-name/userdata", mount_point.c_str(), "ext4", flags,
+                        "noload") == 0;
+    if (!mounted) {
+        rmdir(mount_point.c_str());
+        return false;
+    }
+    auto cleanup = android::base::make_scope_guard([&]() {
+        umount2(mount_point.c_str(), MNT_DETACH);
+        rmdir(mount_point.c_str());
+    });
+    for (const char* relative : {"system_de/0", "misc_de/0", "media/0"}) {
+        const std::string path = mount_point + "/" + relative;
+        unique_fd directory(open(path.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW));
+        if (directory < 0) {
+            if (errno == ENOENT) continue;
+            return false;
+        }
+        struct fscrypt_get_policy_ex_arg policy {};
+        policy.policy_size = sizeof(policy.policy);
+        if (ioctl(directory.get(), FS_IOC_GET_ENCRYPTION_POLICY_EX, &policy) == 0) return false;
+        if (errno != ENODATA && errno != ENOTTY && errno != EOPNOTSUPP) return false;
+    }
+    return true;
+}
+
 bool Discover(Context* context, Profile* profile, std::string* error) {
     if (unshare(CLONE_NEWNS) || mount(nullptr, "/", nullptr, MS_REC | MS_PRIVATE, nullptr))
         return Fail(error, "private_namespace_failed");
@@ -740,6 +818,12 @@ bool Discover(Context* context, Profile* profile, std::string* error) {
     }
     if (!ResolveProfile(system, vendor, profile, error)) return false;
     if (!ReadEncryptionPolicy(context, error)) return false;
+    if (RawDataIsPlaintext(context)) {
+        if (!SanitizePlaintextFstab(context, error)) return false;
+        context->plaintext = true;
+        fprintf(stderr, "crypto_profile: detected plaintext userdata; skipping KeyMint\n");
+        return true;
+    }
     std::string vendor_warning;
     if (!CompatibleVendor(context->scratch + "/vendor", &vendor_warning)) {
         // Installed vendor files are useful provenance, but a byte mismatch is
@@ -864,6 +948,7 @@ bool ProbeServiceStack(std::string* error) {
 struct Report {
     uint32_t magic = 0x43505246;
     bool success = false;
+    bool plaintext = false;
     char release[16]{};
     char system_patch[16]{};
     char vendor_patch[16]{};
@@ -957,7 +1042,7 @@ int Run(const std::string& mode) {
             GetProperty("vendor.recovery.crypto.fstab_digest", "") != fstab_digest)
             ok = Fail(&error, "configured_fstab_changed");
         std::string metadata_digest;
-        if (ok && check_key) {
+        if (ok && check_key && !context.plaintext) {
             std::string digest_after;
             ok = HashMetadataRecord(scratch + "/metadata", context.key_directory,
                                     &metadata_digest, &error) &&
@@ -971,6 +1056,7 @@ int Run(const std::string& mode) {
         if (!context.Unmount()) ok = Fail(&error, "readonly_mount_cleanup_failed");
         Report report;
         report.success = ok;
+        report.plaintext = context.plaintext;
         snprintf(report.release, sizeof(report.release), "%s", profile.release.c_str());
         snprintf(report.system_patch, sizeof(report.system_patch), "%s", profile.system_patch.c_str());
         snprintf(report.vendor_patch, sizeof(report.vendor_patch), "%s", profile.vendor_patch.c_str());
@@ -1018,14 +1104,18 @@ int Run(const std::string& mode) {
     bool ok = child > 0 && received && report.magic == 0x43505246 && report.success &&
               WIFEXITED(status) && WEXITSTATUS(status) == 0 && cleaned;
     if (ok && prepare) {
-        if (!ServicesStopped() ||
+        if (report.plaintext) {
+            ok = SetProperty("vendor.recovery.crypto.fstab", kSelectedFstab) &&
+                 SetProperty("vendor.recovery.crypto.fstab_digest", report.fstab_digest) &&
+                 SetProperty(kStatus, "plaintext") && SetProperty("crypto.ready", "1");
+        } else if (!ServicesStopped() ||
             !ResetProperty("ro.build.version.release", report.release, deadline) ||
             !ResetProperty("ro.build.version.security_patch", report.system_patch, deadline) ||
             !ResetProperty("ro.vendor.build.security_patch", report.vendor_patch, deadline) ||
             !SetProperty("vendor.recovery.crypto.fstab", kSelectedFstab) ||
             !SetProperty("vendor.recovery.crypto.fstab_digest", report.fstab_digest) ||
             !SetProperty(kStatus, "configured")) ok = false;
-        if (ok) {
+        if (ok && !report.plaintext) {
             // ctl.start is handled while init waits for exec. A queued property
             // action could otherwise run after the early-boot verification gate.
             for (const char* service : kServices) {
@@ -1043,8 +1133,9 @@ int Run(const std::string& mode) {
     if (!ok && (prepare || verify)) SetProperty(kStatus, "blocked");
     const char* failure = !reaped ? "worker_cleanup_pending" :
         (!received ? "worker_failed_or_timed_out" : (report.error[0] ? report.error : "profile_commit_failed"));
+    const char* success_status = report.plaintext ? "plaintext" : (prepare ? "configured" : "verified");
     printf("crypto_profile: status=%s release=%s system_patch=%s vendor_patch=%s key_check=%s error=%s\n",
-           ok ? (prepare ? "configured" : "verified") : "blocked", report.release, report.system_patch,
+           ok ? success_status : "blocked", report.release, report.system_patch,
            report.vendor_patch, check_key ? "requested" : "not_requested", ok ? "" : failure);
     return ok ? 0 : 1;
 }

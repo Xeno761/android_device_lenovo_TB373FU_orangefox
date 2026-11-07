@@ -1,4 +1,9 @@
 #!/system/bin/sh
+# Plaintext userdata is already verified and does not require TEE startup.
+if [ "$(getprop vendor.recovery.crypto.profile)" = "plaintext" ]; then
+    echo "Plaintext userdata detected; KeyMint verification skipped" > /tmp/tb373fu_tee.log
+    exit 0
+fi
 # A failed profile leaves crypto disabled but must not prevent UI/ADB startup.
 if [ "$(getprop vendor.recovery.crypto.profile)" != "configured" ]; then
     setprop vendor.recovery.crypto.profile blocked

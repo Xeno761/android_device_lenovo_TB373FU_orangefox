@@ -523,8 +523,10 @@ clear:
 		// Now Fetch the additional fstab
 		const std::string verified_fstab = android::base::GetProperty(
 			"vendor.recovery.crypto.fstab", "");
+		const std::string crypto_profile = android::base::GetProperty(
+			"vendor.recovery.crypto.profile", "");
 		bool have_additional_fstab = false;
-		if (android::base::GetProperty("vendor.recovery.crypto.profile", "") == "ready") {
+		if (crypto_profile == "ready" || crypto_profile == "plaintext") {
 			if (verified_fstab == "/tmp/tb373fu_selected.fstab" &&
 				TWFunc::Path_Exists(verified_fstab)) {
 				Fstab_Filename = verified_fstab;
@@ -706,7 +708,8 @@ int TWPartitionManager::Write_Fstab(void) {
 void TWPartitionManager::Decrypt_Data() {
 	#ifdef TW_INCLUDE_CRYPTO
 	if (android::base::GetProperty("ro.recovery.crypto_profile", "") == "adaptive" &&
-		android::base::GetProperty("vendor.recovery.crypto.profile", "") != "ready") {
+		android::base::GetProperty("vendor.recovery.crypto.profile", "") != "ready" &&
+		android::base::GetProperty("vendor.recovery.crypto.profile", "") != "plaintext") {
 		DataManager::SetValue(FOX_ENCRYPTED_DEVICE, 1);
 		DataManager::SetValue(TW_IS_ENCRYPTED, 1);
 		DataManager::SetValue(TW_IS_DECRYPTED, 0);
