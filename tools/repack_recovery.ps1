@@ -2,8 +2,9 @@ $ErrorActionPreference = "Stop"
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 function Convert-ToWslPath([string]$Path) {
-    $Resolved = (Resolve-Path -LiteralPath $Path).Path
-    $Converted = & wsl.exe wslpath -a $Resolved
+    $Resolved = [System.IO.Path]::GetFullPath($Path)
+    $WslInput = $Resolved.Replace('\', '/')
+    $Converted = & wsl.exe wslpath -a $WslInput
     if ($LASTEXITCODE -ne 0) { throw "wslpath failed for $Resolved" }
     return $Converted.Trim()
 }
@@ -13,9 +14,8 @@ $Base = Convert-ToWslPath (Join-Path $Root "vendor_boot.img")
 $Recovery = Convert-ToWslPath (Join-Path $Root "recovery.cpio.lz4")
 $OutputWindows = Join-Path $Root "vendor_boot-repacked.img"
 if (Test-Path -LiteralPath $OutputWindows) { throw "$OutputWindows already exists" }
-$Output = & wsl.exe wslpath -a $OutputWindows
-if ($LASTEXITCODE -ne 0) { throw "wslpath failed for $OutputWindows" }
+$Output = Convert-ToWslPath $OutputWindows
 
-& wsl.exe python3 $Script --base $Base --recovery $Recovery --output $Output.Trim()
+& wsl.exe python3 $Script --base $Base --recovery $Recovery --output $Output
 if ($LASTEXITCODE -ne 0) { throw "Recovery repack failed" }
 Write-Host "Created $OutputWindows"
