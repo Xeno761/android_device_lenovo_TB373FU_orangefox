@@ -2029,6 +2029,28 @@ int TWPartitionManager::Format_Data(void) {
 		usleep(2048);
 		#endif
 		TWFunc::check_and_run_script(TW_FORMAT_DATA_SCRIPT, "Format Data Script");
+		if (android::base::GetProperty("ro.recovery.crypto_profile", "") == "adaptive") {
+			// Format Data has replaced the encrypted mapping with a fresh raw
+			// filesystem. Refresh the in-memory partition and MTP state now so
+			// files can be transferred without rebooting recovery.
+			property_set("vendor.recovery.crypto.profile", "plaintext");
+			property_set("crypto.ready", "1");
+			dat->Is_Encrypted = false;
+			dat->Is_Decrypted = false;
+			dat->Is_FBE = false;
+			dat->Decrypted_Block_Device.clear();
+			dat->Key_Directory.clear();
+			DataManager::SetValue(TW_IS_ENCRYPTED, 0);
+			DataManager::SetValue(TW_IS_DECRYPTED, 0);
+			Remove_MTP_Storage(dat->MTP_Storage_ID);
+			if (dat->Mount(false)) {
+				dat->Recreate_Media_Folder();
+				Add_MTP_Storage(dat->MTP_Storage_ID);
+				LOGINFO("Plaintext /data mounted and re-registered with MTP after format.\n");
+			} else {
+				LOGERR("Format succeeded but plaintext /data could not be remounted for MTP.\n");
+			}
+		}
 	}
 	return ret;
 }

@@ -100,6 +100,8 @@ ext4 filesystem and the standard DE/CE roots have no fscrypt policy, recovery se
 `plaintext` state, removes encryption/keydirectory flags from its temporary authenticated fstab,
 and mounts raw `/dev/block/by-name/userdata` without starting KeyMint. Encrypted ROMs continue
 through the normal authenticated KeyMint path, so plaintext support does not weaken FBE handling.
+After Format Data, recovery refreshes the partition state, recreates `/data/media`, remounts the
+new plaintext filesystem and re-registers internal storage with MTP without requiring a reboot.
 
 This recovery-only adaptation does not modify the installed vendor partition. Android itself must
 also use a DFE-compatible `/vendor/etc/fstab.mt6897` (raw userdata, with `fileencryption`,
