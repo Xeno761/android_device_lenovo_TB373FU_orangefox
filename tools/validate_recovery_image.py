@@ -42,14 +42,41 @@ def inspect_image(path):
     check(descriptor_offset + descriptor_size <= aux_size, "invalid descriptor bounds")
     check(256 + auth_size + aux_size <= vbmeta_size, "truncated vbmeta blocks")
     descriptor = vbmeta_offset + 256 + auth_size + descriptor_offset
-    tag, following = struct.unpack_from(">QQ", image, descriptor)
-    check(tag == 2 and following + 16 == descriptor_size, "expected one hash descriptor")
+    descriptor_end = descriptor + descriptor_size
+    hash_descriptor = None
+    while descriptor < descriptor_end:
+        check(descriptor + 16 <= descriptor_end, "truncated AVB descriptor")
+        tag, following = struct.unpack_from(">QQ", image, descriptor)
+        next_descriptor = descriptor + 16 + following
+        check(following % 8 == 0 and next_descriptor <= descriptor_end,
+              "invalid AVB descriptor bounds")
+        if tag == 0:
+            check(following >= 80, "invalid AVB property descriptor lengths")
+            key_size, value_size = struct.unpack_from(">QQ", image, descriptor + 16)
+            property_size = 80 + key_size + 1 + value_size + 1
+            check((property_size + 7) // 8 * 8 == following,
+                  "invalid AVB property descriptor lengths")
+            payload = descriptor + 96
+            value_end = payload + key_size + 1 + value_size
+            check(image[payload + key_size] == 0 and image[value_end] == 0,
+                  "invalid AVB property descriptor terminators")
+        elif tag == 2:
+            check(hash_descriptor is None, "duplicate AVB hash descriptor")
+            hash_descriptor = descriptor, next_descriptor
+        else:
+            raise ValueError("unsupported AVB descriptor tag: " + str(tag))
+        descriptor = next_descriptor
+    check(hash_descriptor is not None, "missing vendor_boot hash descriptor")
+    descriptor, descriptor_end = hash_descriptor
+    following = descriptor_end - descriptor - 16
+    check(following >= 116, "invalid hash descriptor lengths")
     hash_size = struct.unpack_from(">Q", image, descriptor + 16)[0]
-    hash_algorithm = image[descriptor + 24:descriptor + 56].split(b"\0", 1)[0].decode()
+    hash_algorithm = image[descriptor + 24:descriptor + 56].split(b"\0", 1)[0]
     name_size, salt_size, digest_size, flags = struct.unpack_from(
         ">IIII", image, descriptor + 56
     )
-    check(132 + name_size + salt_size + digest_size <= descriptor_size,
+    hash_payload_size = 116 + name_size + salt_size + digest_size
+    check((hash_payload_size + 7) // 8 * 8 == following,
           "invalid hash descriptor lengths")
     payload = descriptor + 132
     partition = image[payload:payload + name_size]
@@ -58,7 +85,7 @@ def inspect_image(path):
                    payload + name_size + salt_size + digest_size]
     check(partition == b"vendor_boot" and flags == 0, "unexpected AVB partition profile")
     check(hash_size == original_size, "hash descriptor does not cover the original image")
-    check(hash_algorithm == "sha256", "unexpected hash algorithm")
+    check(hash_algorithm == b"sha256", "unexpected hash algorithm")
     calculated = hashlib.sha256(salt + image[:hash_size]).digest()
     check(calculated == digest, "AVB hash mismatch")
 
@@ -162,8 +189,14 @@ def main():
         check(b"normal_metadata_mount_failed:" in detector[1] and
               b"metadata_requires_manual_filesystem_check" in detector[1],
               "detector lacks the guarded normal Metadata mount required before profile inspection")
+        for marker in (b"selected_fstab=", b"requiring direct KeyMint proof",
+                       b"keystore2_tee_security_level_unavailable",
+                       b"metadata_key_changed_during_probe",
+                       b"vendor.recovery.crypto.metadata_digest"):
+            check(marker in detector[1], "detector lacks cross-ROM readiness marker: " + marker.decode())
         microtrust = files["init.recovery.microtrust.rc"][1].decode()
         wait_tee = files["system/bin/tb373fu_wait_tee.sh"][1].decode()
+        keystore_init = files["system/etc/init/keystore2.rc"][1].decode()
         recovery_init = files["init.recovery.mt8792.rc"][1].decode()
         foxstart = files["sbin/foxstart.sh"][1].decode()
         check("tb373fu_crypto_profile --prepare" in microtrust, "profile preparation is not in early init")
@@ -172,13 +205,30 @@ def main():
                   "crypto service starts before profile preparation: " + service)
         check("tb373fu_crypto_profile --verify" in wait_tee and "configured" in wait_tee,
               "original metadata verification gate is absent")
+        check("disabled" in keystore_init and "on late-init" not in keystore_init,
+              "Keystore2 can start before the ROM crypto profile is selected")
         check("setprop crypto.ready 0" in recovery_init and "setprop crypto.ready 1" not in recovery_init,
               "crypto readiness is asserted before verification")
         check("ro.recovery.crypto_profile" in foxstart and '!= "adaptive"' in foxstart,
               "late startup can overwrite adaptive crypto bindings")
         check(b"ROM crypto profile is not verified" in files["system/bin/recovery"][1],
               "recovery binary lacks the blocked-profile decryption guard")
-        print("PASS: adaptive discovery and no-upgrade verification gates baked; ROM matrix remains hardware-dependent")
+        recovery_binary = files["system/bin/recovery"][1]
+        for marker in (b"weaver_service_unavailable", b"credential_rejected",
+                       b"Synthetic-password payload authentication failed"):
+            check(marker in recovery_binary, "recovery lacks credential-path marker: " + marker.decode())
+        files_page = files["twres/pages/files.xml"][1]
+        variables = files["twres/resources/vars.xml"][1]
+        check(files_page.count(b'x="%fm_sort_action_x%"') == 2 and
+              b'name="fm_sort_action_x" value="2833"' in variables,
+              "Files sort action is not inset from the display edge")
+        provenance = files["system/etc/tb373fu-build-provenance.txt"][1].decode()
+        for name in ("device_tree=", "bootable_recovery=", "system_vold=", "vendor_recovery=",
+                     "source_manifest_sha256=", "compatibility_profile_sha256=",
+                     "vendor_boot_base_sha256=", "init_boot_sha256="):
+            check(name in provenance, "missing source provenance: " + name)
+        check("-dirty" not in provenance, "recovery artifact was packed from dirty device sources")
+        print("PASS: adaptive discovery, service readiness, no-upgrade verification, and source provenance baked")
     if args.expect_crypto_detector:
         check(files["system/bin/tb373fu_crypto_profile"][1] == Path(args.expect_crypto_detector).read_bytes(),
               "stale ROM-profile detector in ramdisk")

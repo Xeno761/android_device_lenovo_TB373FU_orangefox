@@ -101,7 +101,10 @@ bool KeystoreOperation::finish(std::string* output) {
         return false;
     }
 
-    if (output) *output = std::string(out_vec->begin(), out_vec->end());
+    if (output) {
+        if (!out_vec) return false;
+        *output = std::string(out_vec->begin(), out_vec->end());
+    }
 
     return true;
 }
@@ -145,6 +148,7 @@ Keystore::Keystore() {
 }
 
 bool Keystore::generateKey(const km::AuthorizationSet& inParams, std::string* key) {
+    if (!securityLevel) return false;
     ks2::KeyDescriptor in_key = {
             .domain = ks2::Domain::BLOB,
             .alias = std::nullopt,
@@ -168,6 +172,7 @@ bool Keystore::generateKey(const km::AuthorizationSet& inParams, std::string* ke
 }
 
 bool Keystore::exportKey(const KeyBuffer& ksKey, std::string* key) {
+    if (!securityLevel) return false;
     bool ret = false;
     ks2::KeyDescriptor storageKey = {
             .domain = ks2::Domain::BLOB,
@@ -199,6 +204,7 @@ out:
 }
 
 bool Keystore::deleteKey(const std::string& key) {
+    if (!securityLevel) return false;
     ks2::KeyDescriptor keyDesc = {
             .domain = ks2::Domain::BLOB,
             .alias = std::nullopt,
@@ -213,6 +219,7 @@ bool Keystore::deleteKey(const std::string& key) {
 
 KeystoreOperation Keystore::begin(const std::string& key, const km::AuthorizationSet& inParams,
                                   km::AuthorizationSet* outParams) {
+    if (!securityLevel) return KeystoreOperation();
     ks2::KeyDescriptor keyDesc = {
             .domain = ks2::Domain::BLOB,
             .alias = std::nullopt,

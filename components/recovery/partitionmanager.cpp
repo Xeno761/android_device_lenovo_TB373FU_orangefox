@@ -521,14 +521,31 @@ clear:
 
 #ifndef TW_SKIP_ADDITIONAL_FSTAB
 		// Now Fetch the additional fstab
-		if (TWFunc::Find_Fstab(Fstab_Filename)) {
+		const std::string verified_fstab = android::base::GetProperty(
+			"vendor.recovery.crypto.fstab", "");
+		bool have_additional_fstab = false;
+		if (android::base::GetProperty("vendor.recovery.crypto.profile", "") == "ready") {
+			if (verified_fstab == "/tmp/tb373fu_selected.fstab" &&
+				TWFunc::Path_Exists(verified_fstab)) {
+				Fstab_Filename = verified_fstab;
+				have_additional_fstab = true;
+				LOGINFO("Using the authenticated ROM fstab: %s\n", Fstab_Filename.c_str());
+			} else {
+				LOGERR("The authenticated ROM fstab is missing; blocking adaptive decryption.\n");
+				property_set("vendor.recovery.crypto.profile", "blocked");
+				property_set("crypto.ready", "0");
+			}
+		} else if (TWFunc::Find_Fstab(Fstab_Filename)) {
+			have_additional_fstab = true;
+		} else {
+			LOGINFO("Unable to parse vendor fstab\n");
+		}
+		if (have_additional_fstab) {
 			LOGINFO("Fstab: %s\n", Fstab_Filename.c_str());
 			TWFunc::copy_file(Fstab_Filename, additional_fstab, 0600, false);
 			Fstab_Filename = additional_fstab;
 			property_set("fstab.additional", "1");
 			goto parse;
-		} else {
-			LOGINFO("Unable to parse vendor fstab\n");
 		}
 	}
 	LOGINFO("Done processing fstab files\n");

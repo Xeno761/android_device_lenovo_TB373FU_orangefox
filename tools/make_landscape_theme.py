@@ -122,6 +122,7 @@ def layout_variables(root):
         "ls_file_browser_w": 1800, "ls_file_tools_x": 1851, "ls_file_tools_w": 1090,
         "ls_file_center": MARGIN + 1800 // 2,
         "ls_file_tools_h": "%screen_min_cut%-722",
+        "fm_sort_action_x": "2833",
         "ls_backup_parts_h": "%screen_min_cut%-1272",
         "ls_backup_options_h": "%lb_group_l4%",
         "ls_restore_parts_h": "%screen_min_cut%-1043",
@@ -309,7 +310,7 @@ def reflow_pages(trees):
             or sort_buttons[0].find("placement").attrib != sort_icons[0].find("placement").attrib):
         raise ValueError("Files sort control structure changed")
     for node in sort_buttons + sort_icons:
-        place(node, x="%ab_btn1_x%")
+        place(node, x="%fm_sort_action_x%")
 
     # Static option menus can form two columns without changing any item action.
     for name in ("settings", "ext_custom", "fox_other_additions", "filemanageroptions"):

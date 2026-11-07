@@ -80,11 +80,11 @@
 				<action function="page">file_quick_actions</action>
 			</button>
 			<button style="actionbar">
-				<placement x="%ab_btn1_x%" y="%ab_search_y%" placement="4" />
+				<placement x="%fm_sort_action_x%" y="%ab_search_y%" placement="4" />
 				<action function="overlay">fm_sort</action>
 			</button>
 			<image>
-				<placement x="%ab_btn1_x%" y="%ab_search_y%" placement="4" />
+				<placement x="%fm_sort_action_x%" y="%ab_search_y%" placement="4" />
 				<image resource="actionbar_sort" />
 			</image>
 			<image>

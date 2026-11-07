@@ -6,10 +6,11 @@ if [ "$(getprop vendor.recovery.crypto.profile)" != "configured" ]; then
     exit 0
 fi
 
-# Wait at most ~15 s for the configured Beanpod services, then verify one
-# existing metadata record without generating, upgrading or replacing keys.
+# Give slow vendor_boot/init combinations up to one minute to initialize the
+# TEE. The verifier separately requires usable KeyMint, Keystore2, Gatekeeper,
+# and authorization services before it exposes encrypted data to recovery.
 i=0
-while [ $i -lt 30 ]; do
+while [ $i -lt 120 ]; do
     if [ "$(getprop vendor.soter.teei.init)" = "INIT_OK" ] &&
        [ "$(getprop init.svc.vendor.keymint-beanpod)" = "running" ]; then
         break
@@ -19,7 +20,7 @@ while [ $i -lt 30 ]; do
 done
 # Let KeyMint finish registering with servicemanager.
 sleep 1
-if [ $i -ge 30 ]; then
+if [ $i -ge 120 ]; then
     setprop vendor.recovery.crypto.profile blocked
 elif ! /system/bin/tb373fu_crypto_profile --verify > /tmp/tb373fu_crypto_verify.log 2>&1; then
     setprop vendor.recovery.crypto.profile blocked

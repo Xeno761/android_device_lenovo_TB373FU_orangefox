@@ -4,8 +4,10 @@
 import argparse
 import gzip
 import hashlib
+import os
 import struct
 import subprocess
+import tempfile
 from compression import zstd
 from pathlib import Path
 
@@ -13,6 +15,25 @@ from validate_recovery_image import inspect_image
 from validate_ramdisk_stream import read_init_boot, validate_image
 
 PARTITION_SIZE = 67108864
+
+
+def read_profile(path):
+    values = {}
+    for raw in Path(path).read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        if "=" not in line:
+            raise ValueError(f"invalid profile line: {line}")
+        key, value = line.split("=", 1)
+        if key in values:
+            raise ValueError(f"duplicate profile key: {key}")
+        values[key] = value
+    for key in ("vendor_boot_a_sha256", "init_boot_a_sha256"):
+        value = values.get(key, "")
+        if len(value) != 64 or any(char not in "0123456789abcdef" for char in value):
+            raise ValueError(f"profile lacks a valid {key}")
+    return values
 
 
 def layout(image):
@@ -110,6 +131,8 @@ def repack(base, replacement):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", required=True)
+    parser.add_argument("--profile", required=True,
+                        help="reviewed compatibility profile containing boot-chain hashes")
     recovery_source = parser.add_mutually_exclusive_group(required=True)
     recovery_source.add_argument("--recovery-image")
     recovery_source.add_argument("--recovery-ramdisk")
@@ -125,19 +148,38 @@ def main():
         replacement = fragments[2, "recovery"]
     else:
         replacement = Path(args.recovery_ramdisk).read_bytes()
+    profile = read_profile(args.profile)
     original = Path(args.base).read_bytes()
+    actual_base_hash = hashlib.sha256(original).hexdigest()
+    if actual_base_hash != profile["vendor_boot_a_sha256"]:
+        raise ValueError(f"unapproved vendor_boot base: {actual_base_hash}")
+    init_boot = Path(args.init_boot).read_bytes()
+    actual_init_hash = hashlib.sha256(init_boot).hexdigest()
+    if actual_init_hash != profile["init_boot_a_sha256"]:
+        raise ValueError(f"unapproved init_boot: {actual_init_hash}")
     output, compressed_size = repack(original, replacement)
-    generic = read_init_boot(Path(args.init_boot).read_bytes())
+    generic = read_init_boot(init_boot)
     validate_image(output, generic, check_paths=True)
-    target.write_bytes(output)
-    subprocess.run(["/usr/local/bin/avbtool", "add_hash_footer", "--image", str(target),
-                    "--partition_size", str(PARTITION_SIZE), "--partition_name", "vendor_boot"], check=True)
-    verified, _ = inspect_image(target)
-    validate_image(target.read_bytes(), generic, check_paths=True)
-    current_entries = layout(original)[3]
-    for _, kind, name, contents in current_entries:
-        if kind != 2 and verified[kind, name] != contents:
-            raise ValueError("platform fragment changed after AVB footer")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(prefix=target.name + ".", suffix=".tmp",
+                                     dir=target.parent, delete=False) as temporary:
+        temporary_path = Path(temporary.name)
+        temporary.write(output)
+        temporary.flush()
+        os.fsync(temporary.fileno())
+    try:
+        subprocess.run(["/usr/local/bin/avbtool", "add_hash_footer", "--image",
+                        str(temporary_path), "--partition_size", str(PARTITION_SIZE),
+                        "--partition_name", "vendor_boot"], check=True)
+        verified, _ = inspect_image(temporary_path)
+        validate_image(temporary_path.read_bytes(), generic, check_paths=True)
+        current_entries = layout(original)[3]
+        for _, kind, name, contents in current_entries:
+            if kind != 2 and verified[kind, name] != contents:
+                raise ValueError("platform fragment changed after AVB footer")
+        os.replace(temporary_path, target)
+    finally:
+        temporary_path.unlink(missing_ok=True)
     print(f"PASS: installed platform/drivers, DTB, header, board IDs and bootconfig retained")
     print(f"PASS: recovery CPIO unchanged, explicit LZ4 EOF prefix, aligned tail, Zstandard window8MiB, compressed_size={compressed_size}")
     print("PASS: complete selected PLATFORM + RECOVERY + installed generic ramdisk stream")

@@ -18,13 +18,6 @@ std::string Trim(const std::string& value) {
     return value.substr(first, value.find_last_not_of(" \t\r\n") - first + 1);
 }
 
-bool Critical(const std::string& name) {
-    return name == "ro.build.version.release" || name == "ro.system.build.version.release" ||
-           name == "ro.build.version.security_patch" ||
-           name == "ro.system.build.version.security_patch" ||
-           name == "ro.vendor.build.security_patch";
-}
-
 bool Decimal(const std::string& text, unsigned* value) {
     if (text.empty() || text.size() > 4) return false;
     unsigned number = 0;
@@ -90,9 +83,11 @@ bool ParseProperties(const std::string& text, Properties* result, std::string* e
     while (std::getline(input, line)) {
         line = Trim(line);
         if (line.empty() || line[0] == '#') continue;
-        // Never execute imports or shell text from the installed OS.
+        // Imports are init property-loader directives, not property values.
+        // Never execute them here; the critical bindings are required to be
+        // present directly in the mapped build/vendor property files.
         if (line.compare(0, 7, "import ") == 0 || line.compare(0, 7, "import\t") == 0)
-            return Fail(error, "unsupported_property_import");
+            continue;
         const auto equals = line.find('=');
         if (equals == std::string::npos) return Fail(error, "malformed_property_line");
         const auto name = Trim(line.substr(0, equals));
@@ -103,9 +98,9 @@ bool ParseProperties(const std::string& text, Properties* result, std::string* e
             if (!std::isalnum(ch) && ch != '.' && ch != '_' && ch != '-' && ch != '@')
                 return Fail(error, "invalid_property_name:" + name);
         }
-        const auto old = parsed.find(name);
-        if (Critical(name) && old != parsed.end() && old->second != value)
-            return Fail(error, "duplicate_crypto_property:" + name);
+        // Android resolves repeated generated entries in file order. Match
+        // that last-definition behavior within one file; LoadProperties still
+        // rejects conflicting values supplied by separate partitions.
         parsed[name] = value;
     }
     *result = std::move(parsed);

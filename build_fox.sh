@@ -18,11 +18,32 @@ export USE_CCACHE=1
 export CCACHE_EXEC=/usr/bin/ccache
 export CCACHE_DIR="${CCACHE_DIR:-$ROOT/out/.ccache}"
 mkdir -p "$CCACHE_DIR"
+ccache --max-size=50G
+ccache --set-config=compression=true
 export MALLOC_ARENA_MAX=2
 export BUILD_BROKEN_DISABLE_BAZEL=true
 export BUILD_BROKEN_SRC_DIR_IS_WRITABLE=true
 export ALLOW_MISSING_DEPENDENCIES=true
 export LC_ALL=C
+BUILD_JOBS=${FOX_BUILD_JOBS:-2}
+
+require_revision() {
+    local path=$1 expected=$2 actual
+    actual=$(git -C "$path" rev-parse HEAD)
+    test "$actual" = "$expected" || {
+        echo "Unexpected source revision at $path: $actual (expected $expected)" >&2
+        exit 1
+    }
+}
+
+sync_overlay() {
+    local source=$1 destination=$2 file relative
+    tar -C "$source" -cf - . | tar -C "$destination" -xf -
+    while IFS= read -r -d '' file; do
+        relative=${file#"$source"/}
+        touch "$destination/$relative"
+    done < <(find "$source" -type f -print0)
+}
 
 # OrangeFox Build Flags
 export FOX_BUILD_TYPE="Unofficial"
@@ -51,14 +72,25 @@ export VENDOR_SECURITY_PATCH=2026-05-05
 test -d "$ROOT/bootable/recovery"
 test -d "$ROOT/system/vold"
 test -d "$ROOT/vendor/recovery/FoxExtras"
+require_revision "$ROOT/bootable/recovery" bcff7d6e9ee6f80387d1b036c0f9e58216053b69
+require_revision "$ROOT/system/vold" b865130d263a84d86440f6b8b9e1f08c6938d6a5
+require_revision "$ROOT/vendor/recovery" 428b7583b2a94df82d4031ebcc4729f847b684b5
+CURRENT_MANIFEST=$(mktemp /tmp/fox-manifest.XXXXXX)
+trap 'rm -f "$CURRENT_MANIFEST"' EXIT
+(cd "$ROOT" && repo manifest -r -o "$CURRENT_MANIFEST" >/dev/null)
+diff -q -w -B "$CURRENT_MANIFEST" "$WORKSPACE/manifests/fox_14.1.xml" >/dev/null || {
+    echo "The resolved OrangeFox manifest differs from the pinned offline manifest." >&2
+    exit 1
+}
 # Apply direct source components; no patch files or Git history are required.
-tar -C "$WORKSPACE/components/recovery" -cf - . | tar -C "$ROOT/bootable/recovery" -xf -
-tar -C "$WORKSPACE/components/vold" -cf - . | tar -C "$ROOT/system/vold" -xf -
-tar -C "$WORKSPACE/components/foxextras" -cf - . | tar -C "$ROOT/vendor/recovery/FoxExtras" -xf -
+sync_overlay "$WORKSPACE/components/recovery" "$ROOT/bootable/recovery"
+sync_overlay "$WORKSPACE/components/vold" "$ROOT/system/vold"
+sync_overlay "$WORKSPACE/components/foxextras" "$ROOT/vendor/recovery/FoxExtras"
 python3 -B "$WORKSPACE/tools/make_landscape_theme.py" "$ROOT"
 cd "$ROOT"
 
 # Sync verified device tree into build tree
+rm -rf device/lenovo/TB373FU
 mkdir -p device/lenovo/TB373FU
 tar -C "$TREE" --exclude=.git --exclude=./components --exclude=./tools \
     --exclude=./build_fox.sh --exclude=./quick_repack.sh -cf - . | tar -C device/lenovo/TB373FU -xf -
@@ -73,7 +105,12 @@ lunch fox_TB373FU-ap2a-eng
 rm -rf out/target/product/TB373FU/recovery/root/twres
 
 echo "[3/4] Compiling adbd and vendorbootimage..."
-m adbd tb373fu_crypto_profile vendorbootimage -j4
+m adbd tb373fu_crypto_profile vendorbootimage -j"$BUILD_JOBS"
+
+if [[ ${FOX_SKIP_REPACK:-0} == 1 ]]; then
+    echo "Build completed; skipping external vendor_boot repack as requested."
+    exit 0
+fi
 
 echo "[4/4] Packing and validating the built-in horizontal recovery..."
 bash "$WORKSPACE/quick_repack.sh"

@@ -3,6 +3,9 @@
 
 #include <aidl/android/hardware/security/keymint/IKeyMintDevice.h>
 #include <aidl/android/hardware/security/keymint/IKeyMintOperation.h>
+#include <aidl/android/hardware/security/keymint/SecurityLevel.h>
+#include <aidl/android/system/keystore2/IKeystoreSecurityLevel.h>
+#include <aidl/android/system/keystore2/IKeystoreService.h>
 #include <android-base/file.h>
 #include <android-base/properties.h>
 #include <android-base/scopeguard.h>
@@ -17,6 +20,7 @@
 #include <openssl/sha.h>
 
 #include <array>
+#include <algorithm>
 #include <cerrno>
 #include <chrono>
 #include <cstdio>
@@ -30,6 +34,8 @@
 #include <poll.h>
 #include <sched.h>
 #include <signal.h>
+#include <set>
+#include <sstream>
 #include <string>
 #include <sys/mount.h>
 #include <sys/stat.h>
@@ -48,9 +54,16 @@ namespace {
 
 constexpr const char* kStatus = "vendor.recovery.crypto.profile";
 constexpr const char* kModeProperty = "ro.recovery.crypto_profile";
-constexpr const char* kServices[] = {"teei_daemon", "vendor.keymint-beanpod", "vendor.gatekeeper-beanpod"};
-constexpr const char* kParts[] = {"system", "vendor", "system_ext", "product"};
+constexpr const char* kSelectedFstab = "/tmp/tb373fu_selected.fstab";
+constexpr const char* kServices[] = {
+    "teei_daemon", "vendor.keymint-beanpod", "vendor.gatekeeper-beanpod", "keystore2",
+};
+constexpr const char* kParts[] = {
+    "system", "vendor", "system_ext", "product", "odm", "my_product", "my_manifest",
+    "my_engineering", "my_heytap", "my_carrier", "my_company", "my_stock", "my_region",
+};
 constexpr size_t kMaxPropertyBytes = 256 * 1024;
+constexpr size_t kMaxKeyFileBytes = 64 * 1024;
 
 bool Fail(std::string* error, const std::string& message) {
     *error = message;
@@ -82,6 +95,64 @@ bool ReadInside(const std::string& root, const std::string& relative, size_t lim
         if (output->size() + size > limit) return Fail(error, "oversized_file:" + relative);
         output->append(buffer.data(), size);
     }
+}
+
+bool HashMetadataRecord(const std::string& metadata, const std::string& key_directory,
+                        std::string* digest, std::string* error) {
+    constexpr const char* kFiles[] = {
+        "version", "secdiscardable", "encrypted_key", "keymaster_key_blob",
+    };
+    SHA256_CTX hash;
+    SHA256_Init(&hash);
+    for (const char* name : kFiles) {
+        std::string contents;
+        if (!ReadInside(metadata, key_directory + name, kMaxKeyFileBytes, &contents, false, error))
+            return false;
+        const uint64_t size = contents.size();
+        SHA256_Update(&hash, name, strlen(name));
+        SHA256_Update(&hash, &size, sizeof(size));
+        SHA256_Update(&hash, contents.data(), contents.size());
+    }
+    std::array<uint8_t, SHA256_DIGEST_LENGTH> raw{};
+    SHA256_Final(raw.data(), &hash);
+    constexpr char kHex[] = "0123456789abcdef";
+    digest->clear();
+    digest->reserve(raw.size() * 2);
+    for (uint8_t byte : raw) {
+        digest->push_back(kHex[byte >> 4]);
+        digest->push_back(kHex[byte & 0xf]);
+    }
+    return true;
+}
+
+bool WriteSelectedFstab(const std::string& contents, std::string* digest, std::string* error) {
+    std::array<uint8_t, SHA256_DIGEST_LENGTH> raw{};
+    SHA256(reinterpret_cast<const uint8_t*>(contents.data()), contents.size(), raw.data());
+    constexpr char kHex[] = "0123456789abcdef";
+    digest->clear();
+    digest->reserve(raw.size() * 2);
+    for (uint8_t byte : raw) {
+        digest->push_back(kHex[byte >> 4]);
+        digest->push_back(kHex[byte & 0xf]);
+    }
+
+    const std::string temporary = std::string(kSelectedFstab) + ".new";
+    unlink(temporary.c_str());
+    unique_fd fd(open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW,
+                      0600));
+    if (fd < 0) return Fail(error, "selected_fstab_open_failed");
+    size_t offset = 0;
+    while (offset < contents.size()) {
+        const ssize_t written = TEMP_FAILURE_RETRY(
+                write(fd.get(), contents.data() + offset, contents.size() - offset));
+        if (written <= 0) return Fail(error, "selected_fstab_write_failed");
+        offset += static_cast<size_t>(written);
+    }
+    if (fsync(fd.get()) != 0) return Fail(error, "selected_fstab_fsync_failed");
+    fd.reset();
+    if (rename(temporary.c_str(), kSelectedFstab) != 0)
+        return Fail(error, "selected_fstab_rename_failed");
+    return true;
 }
 
 bool DirectoryEmpty(const std::string& path, std::string* error) {
@@ -140,6 +211,9 @@ bool LoadProperties(const std::string& root, bool system, Properties* result, st
         if (!ReadInside(root, path, kMaxPropertyBytes, &text, true, error)) return false;
         if (text.empty()) continue;
         found = true;
+        if (text.find("import /my_manifest/build.prop") != std::string::npos ||
+            text.find("import /my_product/build.prop") != std::string::npos)
+            (*result)["recovery.internal.oplus_import"] = "1";
         Properties file;
         if (!ParseProperties(text, &file, error)) return false;
         for (const auto& [key, value] : file) {
@@ -191,12 +265,122 @@ bool CompatibleVendor(const std::string& vendor, std::string* error) {
     return count > 0 || Fail(error, "unverified_ta_inventory");
 }
 
+struct VendorFile {
+    std::string relative;
+    std::string contents;
+    mode_t mode;
+};
+
+bool WriteVendorFile(const VendorFile& file, std::string* error) {
+    const std::string destination = "/vendor/" + file.relative;
+    const std::string temporary = destination + ".new";
+    unlink(temporary.c_str());
+    unique_fd fd(open(temporary.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW,
+                      file.mode));
+    if (fd < 0) return Fail(error, "vendor_stack_open_failed:" + file.relative);
+    size_t offset = 0;
+    while (offset < file.contents.size()) {
+        const ssize_t written = TEMP_FAILURE_RETRY(
+                write(fd.get(), file.contents.data() + offset, file.contents.size() - offset));
+        if (written <= 0) return Fail(error, "vendor_stack_write_failed:" + file.relative);
+        offset += static_cast<size_t>(written);
+    }
+    if (fsync(fd.get()) != 0) return Fail(error, "vendor_stack_fsync_failed:" + file.relative);
+    fd.reset();
+    if (rename(temporary.c_str(), destination.c_str()) != 0)
+        return Fail(error, "vendor_stack_rename_failed:" + file.relative);
+    chmod(destination.c_str(), file.mode);
+    return true;
+}
+
+bool StageInstalledVendorStack(const std::string& vendor, std::string* error) {
+    constexpr const char* kExecutables[] = {
+        "bin/teei_daemon",
+        "bin/hw/android.hardware.security.keymint@3.0-service.beanpod",
+        "bin/hw/android.hardware.gatekeeper-service.beanpod",
+    };
+    constexpr const char* kLibraries[] = {
+        "lib64/android.hardware.gatekeeper-V1-ndk.so",
+        "lib64/android.hardware.security.keymint-V3-ndk.so",
+        "lib64/android.hardware.security.rkp-V3-ndk.so",
+        "lib64/android.hardware.security.secureclock-V1-ndk.so",
+        "lib64/android.hardware.security.sharedsecret-V1-ndk.so",
+        "lib64/lib_android_keymaster_keymint_utils.so",
+        "lib64/libcppbor_external.so",
+        "lib64/libcppcose_rkp.so",
+        "lib64/libimsg_log.so",
+        "lib64/libkeymaster_messages.so",
+        "lib64/libkeymaster_portable.so",
+        "lib64/libkeymint.so",
+        "lib64/libpuresoftkeymasterdevice.so",
+        "lib64/libsoft_attestation_cert.so",
+        "lib64/libTEECommon.so",
+        "lib64/libteei_daemon_vfs.so",
+        "lib64/vendor.microtrust.hardware.thh@2.0.so",
+    };
+    std::vector<VendorFile> files;
+    for (const char* relative : kExecutables) {
+        VendorFile file{relative, {}, 0755};
+        if (!ReadInside(vendor, relative, 32 * 1024 * 1024, &file.contents, false, error))
+            return false;
+        files.push_back(std::move(file));
+    }
+    for (const char* relative : kLibraries) {
+        VendorFile file{relative, {}, 0644};
+        if (!ReadInside(vendor, relative, 32 * 1024 * 1024, &file.contents, false, error))
+            return false;
+        files.push_back(std::move(file));
+    }
+
+    const std::string ta_root = vendor + "/thh/ta";
+    std::unique_ptr<DIR, int (*)(DIR*)> source(opendir(ta_root.c_str()), closedir);
+    if (!source) return Fail(error, "installed_ta_directory_missing");
+    unsigned ta_count = 0;
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(source.get());
+        if (!entry) {
+            if (errno) return Fail(error, "installed_ta_inventory_read_failed");
+            break;
+        }
+        const std::string name(entry->d_name);
+        const bool trustlet = name.size() == 35 && name.substr(32) == ".ta" &&
+                              name.find_first_not_of("0123456789abcdef", 0) >= 32;
+        if (!trustlet && name != "isee_model.json") continue;
+        if (trustlet && ++ta_count > 64) return Fail(error, "too_many_installed_trustlets");
+        VendorFile file{"thh/ta/" + name, {}, 0644};
+        if (!ReadInside(vendor, file.relative, 32 * 1024 * 1024, &file.contents, false, error))
+            return false;
+        files.push_back(std::move(file));
+    }
+    if (!ta_count) return Fail(error, "installed_ta_inventory_empty");
+
+    std::unique_ptr<DIR, int (*)(DIR*)> target(opendir("/vendor/thh/ta"), closedir);
+    if (!target) return Fail(error, "bundled_ta_directory_missing");
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(target.get());
+        if (!entry) {
+            if (errno) return Fail(error, "bundled_ta_inventory_read_failed");
+            break;
+        }
+        const std::string name(entry->d_name);
+        if ((name.size() == 35 && name.substr(32) == ".ta") || name == "isee_model.json")
+            unlink((std::string("/vendor/thh/ta/") + name).c_str());
+    }
+    for (const auto& file : files)
+        if (!WriteVendorFile(file, error)) return false;
+    return true;
+}
+
 struct Context {
     std::string scratch;
     std::vector<std::string> mountpoints;
     std::vector<std::string> mapping_names;
     std::unique_ptr<android::fs_mgr::LpMetadata> metadata;
     std::string key_directory;
+    std::string fstab_path;
+    std::string fstab_contents;
 
     bool Mount(const std::string& source, const std::string& target, bool require_clean,
                std::string* error) {
@@ -268,6 +452,41 @@ struct Context {
     }
 };
 
+struct FstabCandidate {
+    std::string root;
+    std::string relative;
+    int priority = 100;
+};
+
+bool SafeFstabName(const std::string& name) {
+    return name.compare(0, 6, "fstab.") == 0 && name.size() <= 128 &&
+           name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") ==
+                   std::string::npos;
+}
+
+bool AddFstabDirectory(const std::string& root, const std::string& relative,
+                       int priority, std::vector<FstabCandidate>* candidates,
+                       std::string* error) {
+    const std::string directory_path = root + "/" + relative;
+    std::unique_ptr<DIR, int (*)(DIR*)> directory(opendir(directory_path.c_str()), closedir);
+    if (!directory) return errno == ENOENT || Fail(error, "fstab_directory_unreadable:" + relative);
+    std::vector<std::string> names;
+    for (;;) {
+        errno = 0;
+        dirent* entry = readdir(directory.get());
+        if (!entry) {
+            if (errno) return Fail(error, "fstab_directory_read_failed:" + relative);
+            break;
+        }
+        const std::string name(entry->d_name);
+        if (SafeFstabName(name)) names.push_back(name);
+    }
+    std::sort(names.begin(), names.end());
+    names.erase(std::unique(names.begin(), names.end()), names.end());
+    for (const auto& name : names) candidates->push_back({root, relative + "/" + name, priority});
+    return true;
+}
+
 bool MountMetadataForStartup(std::string* error) {
     unique_fd misc(open("/dev/block/by-name/misc", O_RDONLY | O_CLOEXEC));
     if (misc < 0 || !CheckIdleVirtualAb(misc.get(), error)) return false;
@@ -298,44 +517,149 @@ bool MountMetadataForStartup(std::string* error) {
 
 bool ReadEncryptionPolicy(Context* context, std::string* error) {
     const auto hardware = GetProperty("ro.hardware", "");
-    if (hardware.empty() || hardware.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+    if (!hardware.empty() &&
+        hardware.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") !=
+                std::string::npos) {
         return Fail(error, "invalid_hardware_identifier");
-    const std::vector<std::string> candidates = {
-        "etc/fstab." + hardware, "etc/fstab.mt8792", "etc/fstab.mt6897",
+    }
+
+    std::vector<FstabCandidate> candidates;
+    std::set<std::string> seen;
+    const auto add = [&](const std::string& root, const std::string& relative, int priority) {
+        const std::string path = root + "/" + relative;
+        if (!seen.insert(path).second || access(path.c_str(), R_OK) != 0) return;
+        candidates.push_back({root, relative, priority});
     };
-    const std::string vendor = context->scratch + "/vendor";
+    const std::vector<std::string> roots = {
+        context->scratch + "/vendor", context->scratch + "/odm",
+        context->scratch + "/system", context->scratch + "/product",
+    };
+    for (const auto& root : roots) {
+        if (!hardware.empty()) {
+            add(root, "etc/fstab." + hardware, 0);
+            add(root, "system/etc/fstab." + hardware, 0);
+        }
+        int priority = 10;
+        for (const char* name : {"fstab.mt8792", "fstab.mt6897", "fstab.default"}) {
+            add(root, std::string("etc/") + name, priority);
+            add(root, std::string("system/etc/") + name, priority);
+            priority += 10;
+        }
+    }
+    for (const auto& root : roots) {
+        if (!AddFstabDirectory(root, "etc", 100, &candidates, error) ||
+            !AddFstabDirectory(root, "system/etc", 100, &candidates, error)) return false;
+    }
+    std::stable_sort(candidates.begin(), candidates.end(),
+                     [](const auto& left, const auto& right) {
+                         return left.priority < right.priority;
+                     });
+
+    std::string last_error = "fstab_has_no_usable_data_entry";
+    std::string selected_policy;
+    std::string selected_directory;
+    std::string selected_path;
+    std::string selected_contents;
+    int selected_priority = -1;
     for (const auto& candidate : candidates) {
+        if (selected_priority >= 0 && candidate.priority > selected_priority) break;
         std::string contents;
-        if (!ReadInside(vendor, candidate, kMaxPropertyBytes, &contents, true, error)) return false;
+        std::string candidate_error;
+        if (!ReadInside(candidate.root, candidate.relative, kMaxPropertyBytes, &contents, true,
+                        &candidate_error)) {
+            last_error = candidate_error;
+            continue;
+        }
         if (contents.empty()) continue;
         android::fs_mgr::Fstab fstab;
         // This only parses flags. Never invoke mount/check/format/resize actions
         // from the installed ROM's fstab during profile discovery.
-        if (!android::fs_mgr::ReadFstabFromFile(vendor + "/" + candidate, &fstab))
-            return Fail(error, "invalid_vendor_fstab");
+        if (!android::fs_mgr::ReadFstabFromFile(candidate.root + "/" + candidate.relative, &fstab)) {
+            last_error = "invalid_fstab:" + candidate.relative;
+            continue;
+        }
+        std::string candidate_directory;
+        std::string data_policy;
+        std::string metadata_policy;
+        std::string data_line;
+        std::string metadata_line;
+        bool data_is_derived = false;
+        const auto original_line = [&](const std::string& block_device,
+                                       const std::string& mount_point) {
+            std::istringstream input(contents);
+            std::string line;
+            while (std::getline(input, line)) {
+                std::istringstream fields(line);
+                std::string block, mount;
+                if (fields >> block >> mount && block == block_device && mount == mount_point)
+                    return line;
+            }
+            return std::string();
+        };
+        bool candidate_valid = true;
         for (const auto& entry : fstab) {
+            if (entry.mount_point == "/metadata") {
+                metadata_policy = entry.blk_device + "|" + entry.fs_type;
+                metadata_line = original_line(entry.blk_device, entry.mount_point);
+                continue;
+            }
             if (entry.mount_point != "/data") continue;
-            if (entry.fs_type != "f2fs" && entry.fs_type != "ext4")
-                return Fail(error, "unsupported_data_filesystem");
-            if (entry.metadata_encryption_options.find("wrappedkey") != std::string::npos ||
-                entry.encryption_options.find("wrappedkey") != std::string::npos)
-                return Fail(error, "wrapped_keys_require_separate_validation");
+            const bool derived = entry.blk_device.find("dm-userdata") != std::string::npos ||
+                                 entry.blk_device.compare(0, 13, "/dev/block/dm") == 0;
+            if (!data_policy.empty() && !data_is_derived && derived) continue;
+            if (entry.fs_type != "f2fs" && entry.fs_type != "ext4") {
+                last_error = "unsupported_data_filesystem:" + candidate.relative;
+                candidate_valid = false;
+                break;
+            }
             const std::string& directory = entry.metadata_key_dir;
             if (directory.compare(0, 10, "/metadata/") != 0 || directory.size() > 200 ||
                 directory.find("..") != std::string::npos ||
-                directory.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/") != std::string::npos)
-                return Fail(error, "unsupported_metadata_key_directory");
+                directory.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-/") !=
+                        std::string::npos) {
+                last_error = "unsupported_metadata_key_directory:" + candidate.relative;
+                candidate_valid = false;
+                break;
+            }
             std::string relative = directory.substr(10);
             while (!relative.empty() && relative.back() == '/') relative.pop_back();
-            if (relative.empty()) return Fail(error, "invalid_metadata_key_directory");
+            if (relative.empty()) {
+                last_error = "invalid_metadata_key_directory:" + candidate.relative;
+                candidate_valid = false;
+                break;
+            }
             relative += "/key/";
-            if (!context->key_directory.empty() && context->key_directory != relative)
-                return Fail(error, "conflicting_data_fstab_entries");
-            context->key_directory = relative;
+            if (!candidate_directory.empty() && candidate_directory != relative) {
+                last_error = "conflicting_data_fstab_entries:" + candidate.relative;
+                candidate_valid = false;
+                break;
+            }
+            candidate_directory = relative;
+            data_policy = entry.blk_device + "|" + entry.fs_type + "|" + entry.metadata_key_dir +
+                          "|" + entry.encryption_options + "|" +
+                          entry.metadata_encryption_options;
+            data_line = original_line(entry.blk_device, entry.mount_point);
+            data_is_derived = derived;
         }
-        return !context->key_directory.empty() || Fail(error, "metadata_encryption_not_declared");
+        if (!candidate_valid || candidate_directory.empty() || metadata_policy.empty() ||
+            data_line.empty() || metadata_line.empty()) continue;
+        const std::string policy = data_policy + "|" + metadata_policy;
+        if (selected_policy.empty()) {
+            selected_policy = policy;
+            selected_priority = candidate.priority;
+            selected_directory = candidate_directory;
+            selected_path = candidate.root + "/" + candidate.relative;
+            selected_contents = metadata_line + "\n" + data_line + "\n";
+        } else if (selected_policy != policy) {
+            return Fail(error, "conflicting_installed_fstab_policies:" + candidate.relative);
+        }
     }
-    return Fail(error, "vendor_fstab_not_found");
+    if (selected_policy.empty())
+        return Fail(error, candidates.empty() ? "installed_rom_fstab_not_found" : last_error);
+    context->key_directory = selected_directory;
+    context->fstab_path = selected_path;
+    context->fstab_contents = selected_contents;
+    return true;
 }
 
 bool Discover(Context* context, Profile* profile, std::string* error) {
@@ -360,9 +684,12 @@ bool Discover(Context* context, Profile* profile, std::string* error) {
         if (!context->MountLogical(i, suffix, i >= 2, error)) return false;
     Properties system, vendor;
     if (!LoadProperties(context->scratch + "/system", true, &system, error) ||
-        !LoadProperties(context->scratch + "/vendor", false, &vendor, error) ||
-        !ResolveProfile(system, vendor, profile, error)) return false;
-    for (const char* name : {"vendor", "system_ext", "product"}) {
+        !LoadProperties(context->scratch + "/vendor", false, &vendor, error)) return false;
+    if (!ResolveProfile(system, vendor, profile, error)) return false;
+    std::string vendor_patch_override;
+    for (const char* name : {"vendor", "system_ext", "product", "odm", "my_product",
+                             "my_manifest", "my_engineering", "my_heytap", "my_carrier",
+                             "my_company", "my_stock", "my_region"}) {
         const std::string root = context->scratch + "/" + name;
         bool mounted = false;
         for (const auto& item : context->mountpoints) if (item == root) mounted = true;
@@ -375,8 +702,66 @@ bool Discover(Context* context, Profile* profile, std::string* error) {
                 (std::string(key) == "ro.build.version.release" ? profile->release : profile->system_patch))
                 return Fail(error, "conflicting_cross_partition_crypto_property");
         }
+        const auto vendor_patch = extra.find("ro.vendor.build.security_patch");
+        if (strcmp(name, "vendor") != 0 && vendor_patch != extra.end()) {
+            if (!vendor_patch_override.empty() && vendor_patch_override != vendor_patch->second)
+                return Fail(error, "conflicting_vendor_patch_overlays");
+            vendor_patch_override = vendor_patch->second;
+        }
     }
-    return ReadEncryptionPolicy(context, error) && CompatibleVendor(context->scratch + "/vendor", error);
+    if (!vendor_patch_override.empty())
+        vendor["ro.vendor.build.security_patch"] = vendor_patch_override;
+    const auto is_oplus_fingerprint = [](const std::string& value) {
+        return value.find("oplus/") != std::string::npos ||
+               value.find("OPLUS/") != std::string::npos ||
+               value.find("ColorOS/") != std::string::npos ||
+               value.find("coloros/") != std::string::npos;
+    };
+    const auto build_fingerprint = system.find("ro.build.fingerprint");
+    const auto system_fingerprint = system.find("ro.system.build.fingerprint");
+    const bool build_is_oplus = build_fingerprint != system.end() &&
+                                is_oplus_fingerprint(build_fingerprint->second);
+    const bool system_is_oplus = system_fingerprint != system.end() &&
+                                 is_oplus_fingerprint(system_fingerprint->second);
+    if (build_fingerprint != system.end() && system_fingerprint != system.end() &&
+        build_is_oplus != system_is_oplus)
+        return Fail(error, "conflicting_rom_fingerprint_identity");
+    const bool oplus_fingerprint = build_is_oplus || system_is_oplus;
+    if (vendor_patch_override.empty() &&
+        (oplus_fingerprint || system.find("recovery.internal.oplus_import") != system.end() ||
+             vendor.find("recovery.internal.oplus_import") != vendor.end() ||
+             system.find("ro.build.version.oplusrom") != system.end() ||
+             system.find("ro.build.version.oplusrom.display") != system.end())) {
+        const auto system_patch = system.find("ro.build.version.security_patch");
+        if (system_patch == system.end()) return Fail(error, "oplus_system_patch_missing");
+        vendor["ro.vendor.build.security_patch"] = system_patch->second;
+        fprintf(stderr, "crypto_profile: using Oplus imported vendor patch=%s\n",
+                system_patch->second.c_str());
+    }
+    if (!ResolveProfile(system, vendor, profile, error)) return false;
+    if (!ReadEncryptionPolicy(context, error)) return false;
+    std::string vendor_warning;
+    if (!CompatibleVendor(context->scratch + "/vendor", &vendor_warning)) {
+        // Installed vendor files are useful provenance, but a byte mismatch is
+        // not itself a compatibility verdict. The bundled recovery stack is
+        // admitted only after it authenticates the original metadata record.
+        fprintf(stderr, "crypto_profile: vendor_bundle=%s; requiring direct KeyMint proof\n",
+                vendor_warning.c_str());
+        if (!StageInstalledVendorStack(context->scratch + "/vendor", error)) return false;
+        fprintf(stderr, "crypto_profile: staged installed vendor crypto stack\n");
+    }
+    fprintf(stderr, "crypto_profile: selected_fstab=%s\n", context->fstab_path.c_str());
+    return true;
+}
+
+ndk::SpAIBinder WaitForBinder(const char* name, std::chrono::milliseconds timeout) {
+    const auto deadline = std::chrono::steady_clock::now() + timeout;
+    do {
+        ndk::SpAIBinder binder(AServiceManager_checkService(name));
+        if (binder.get()) return binder;
+        usleep(100000);
+    } while (std::chrono::steady_clock::now() < deadline);
+    return {};
 }
 
 bool ProbeMetadata(const std::string& metadata, const std::string& key_dir, std::string* error) {
@@ -404,12 +789,7 @@ bool ProbeMetadata(const std::string& metadata, const std::string& key_dir, std:
     SHA512_Update(&hash, secdiscardable.data(), secdiscardable.size());
     SHA512_Final(app_id.data(), &hash);
     const std::string instance = std::string(IKeyMintDevice::descriptor) + "/default";
-    ndk::SpAIBinder binder;
-    for (unsigned i = 0; i < 20; ++i) {
-        binder = ndk::SpAIBinder(AServiceManager_checkService(instance.c_str()));
-        if (binder.get()) break;
-        usleep(100000);
-    }
+    ndk::SpAIBinder binder = WaitForBinder(instance.c_str(), 20s);
     auto device = IKeyMintDevice::fromBinder(binder);
     if (!device) return Fail(error, "keymint_not_registered");
     std::vector<uint8_t> blob(blob_string.begin(), blob_string.end());
@@ -456,12 +836,39 @@ bool ProbeMetadata(const std::string& metadata, const std::string& key_dir, std:
     return true;
 }
 
+bool ProbeServiceStack(std::string* error) {
+    namespace keymint = aidl::android::hardware::security::keymint;
+    namespace ks2 = aidl::android::system::keystore2;
+    constexpr const char* kKeystore = "android.system.keystore2.IKeystoreService/default";
+    constexpr const char* kGatekeeper = "android.hardware.gatekeeper.IGatekeeper/default";
+    constexpr const char* kAuthorization = "android.security.authorization";
+
+    auto binder = WaitForBinder(kKeystore, 20s);
+    auto keystore = ks2::IKeystoreService::fromBinder(binder);
+    if (!keystore) return Fail(error, "keystore2_not_registered");
+    std::shared_ptr<ks2::IKeystoreSecurityLevel> security_level;
+    const auto deadline = std::chrono::steady_clock::now() + 30s;
+    do {
+        auto status = keystore->getSecurityLevel(keymint::SecurityLevel::TRUSTED_ENVIRONMENT,
+                                                 &security_level);
+        if (status.isOk() && security_level) break;
+        security_level.reset();
+        usleep(200000);
+    } while (std::chrono::steady_clock::now() < deadline);
+    if (!security_level) return Fail(error, "keystore2_tee_security_level_unavailable");
+    if (!WaitForBinder(kGatekeeper, 10s).get()) return Fail(error, "gatekeeper_not_registered");
+    if (!WaitForBinder(kAuthorization, 10s).get()) return Fail(error, "authorization_not_registered");
+    return true;
+}
+
 struct Report {
     uint32_t magic = 0x43505246;
     bool success = false;
     char release[16]{};
     char system_patch[16]{};
     char vendor_patch[16]{};
+    char metadata_digest[65]{};
+    char fstab_digest[65]{};
     char error[192]{};
 };
 
@@ -502,7 +909,7 @@ bool ResetProperty(const char* key, const std::string& value,
 }
 
 int Run(const std::string& mode) {
-    const auto deadline = std::chrono::steady_clock::now() + 30s;
+    const auto deadline = std::chrono::steady_clock::now() + 100s;
     const bool prepare = mode == "--prepare", verify = mode == "--verify";
     const bool check_key = verify || mode == "--check";
     if ((prepare || verify) && GetProperty(kModeProperty, "") != "adaptive") {
@@ -540,17 +947,35 @@ int Run(const std::string& mode) {
         // discovery mappings/mounts after this are private and read-only.
         bool ok = !prepare || MountMetadataForStartup(&error);
         if (ok) ok = Discover(&context, &profile, &error);
+        std::string fstab_digest;
+        if (ok) ok = WriteSelectedFstab(context.fstab_contents, &fstab_digest, &error);
         if (ok && verify && (GetProperty("ro.build.version.release", "") != profile.release ||
             GetProperty("ro.build.version.security_patch", "") != profile.system_patch ||
             GetProperty("ro.vendor.build.security_patch", "") != profile.vendor_patch))
             ok = Fail(&error, "configured_profile_changed");
-        if (ok && check_key) ok = ProbeMetadata(scratch + "/metadata", context.key_directory, &error);
+        if (ok && verify &&
+            GetProperty("vendor.recovery.crypto.fstab_digest", "") != fstab_digest)
+            ok = Fail(&error, "configured_fstab_changed");
+        std::string metadata_digest;
+        if (ok && check_key) {
+            std::string digest_after;
+            ok = HashMetadataRecord(scratch + "/metadata", context.key_directory,
+                                    &metadata_digest, &error) &&
+                 ProbeMetadata(scratch + "/metadata", context.key_directory, &error) &&
+                 ProbeServiceStack(&error) &&
+                 HashMetadataRecord(scratch + "/metadata", context.key_directory,
+                                    &digest_after, &error);
+            if (ok && metadata_digest != digest_after)
+                ok = Fail(&error, "metadata_key_changed_during_probe");
+        }
         if (!context.Unmount()) ok = Fail(&error, "readonly_mount_cleanup_failed");
         Report report;
         report.success = ok;
         snprintf(report.release, sizeof(report.release), "%s", profile.release.c_str());
         snprintf(report.system_patch, sizeof(report.system_patch), "%s", profile.system_patch.c_str());
         snprintf(report.vendor_patch, sizeof(report.vendor_patch), "%s", profile.vendor_patch.c_str());
+        snprintf(report.metadata_digest, sizeof(report.metadata_digest), "%s", metadata_digest.c_str());
+        snprintf(report.fstab_digest, sizeof(report.fstab_digest), "%s", fstab_digest.c_str());
         snprintf(report.error, sizeof(report.error), "%s", error.c_str());
         const bool delivered = android::base::WriteFully(write_end.get(), &report, sizeof(report));
         _exit(ok && delivered ? 0 : 1);
@@ -563,7 +988,7 @@ int Run(const std::string& mode) {
     if (child > 0) {
         pollfd descriptor{read_end.get(), POLLIN, 0};
         fcntl(read_end.get(), F_SETFL, O_NONBLOCK);
-        const auto io_deadline = std::chrono::steady_clock::now() + 25s;
+        const auto io_deadline = std::chrono::steady_clock::now() + 90s;
         while (std::chrono::steady_clock::now() < io_deadline) {
             const auto remaining = std::chrono::duration_cast<std::chrono::milliseconds>(
                 io_deadline - std::chrono::steady_clock::now()).count();
@@ -597,6 +1022,8 @@ int Run(const std::string& mode) {
             !ResetProperty("ro.build.version.release", report.release, deadline) ||
             !ResetProperty("ro.build.version.security_patch", report.system_patch, deadline) ||
             !ResetProperty("ro.vendor.build.security_patch", report.vendor_patch, deadline) ||
+            !SetProperty("vendor.recovery.crypto.fstab", kSelectedFstab) ||
+            !SetProperty("vendor.recovery.crypto.fstab_digest", report.fstab_digest) ||
             !SetProperty(kStatus, "configured")) ok = false;
         if (ok) {
             // ctl.start is handled while init waits for exec. A queued property
@@ -609,7 +1036,9 @@ int Run(const std::string& mode) {
             }
         }
     } else if (ok && verify) {
-        ok = SetProperty(kStatus, "ready") && SetProperty("crypto.ready", "1");
+        ok = (report.metadata_digest[0] == '\0' ||
+              SetProperty("vendor.recovery.crypto.metadata_digest", report.metadata_digest)) &&
+             SetProperty(kStatus, "ready") && SetProperty("crypto.ready", "1");
     }
     if (!ok && (prepare || verify)) SetProperty(kStatus, "blocked");
     const char* failure = !reaped ? "worker_cleanup_pending" :

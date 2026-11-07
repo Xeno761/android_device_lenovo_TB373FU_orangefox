@@ -45,7 +45,9 @@
 #include <fstream>
 #include <future>
 #include <algorithm>
+#include <array>
 #include <chrono>
+#include <thread>
 
 #include <android/binder_manager.h>
 #include <android-base/file.h>
@@ -504,16 +506,111 @@ namespace keystore {
 		}
 	}
 
-	void copySqliteDb() {
-		std::string keystore_path = "/tmp/misc/keystore/";
-		std::string dst = keystore_path + "persistent.sqlite";
-		std::string src = "/data/misc/keystore/persistent.sqlite";
-		std::ifstream srcif(src.c_str(), std::ios::binary);
-		std::ofstream dstof(dst.c_str(), std::ios::binary);
-		printf("copying '%s' to '%s'\n", src.c_str(), dst.c_str());
-		dstof << srcif.rdbuf();
-		srcif.close();
-		dstof.close();
+	ndk::SpAIBinder waitForAidlService(const char* name, std::chrono::milliseconds timeout) {
+		const auto deadline = std::chrono::steady_clock::now() + timeout;
+		do {
+			ndk::SpAIBinder binder(AServiceManager_checkService(name));
+			if (binder.get() != nullptr) return binder;
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		} while (std::chrono::steady_clock::now() < deadline);
+		return {};
+	}
+
+	bool waitForInitState(const char* service, const char* state,
+					  std::chrono::milliseconds timeout) {
+		const std::string property = std::string("init.svc.") + service;
+		const auto deadline = std::chrono::steady_clock::now() + timeout;
+		char value[PROPERTY_VALUE_MAX];
+		do {
+			property_get(property.c_str(), value, "");
+			if (!strcmp(value, state)) return true;
+			std::this_thread::sleep_for(std::chrono::milliseconds(100));
+		} while (std::chrono::steady_clock::now() < deadline);
+		return false;
+	}
+
+	bool copySqliteFile(const std::string& name, const std::string& destination_dir,
+					bool required) {
+		const std::string source = "/data/misc/keystore/" + name;
+		const std::string destination = destination_dir + "/" + name;
+		struct stat info {};
+		if (lstat(source.c_str(), &info) != 0) {
+			if (!required && errno == ENOENT) return true;
+			printf("Keystore DB component missing: %s\n", source.c_str());
+			return false;
+		}
+		if (!S_ISREG(info.st_mode) || info.st_size < 0 || info.st_size > 128 * 1024 * 1024) {
+			printf("Keystore DB component is invalid: %s\n", source.c_str());
+			return false;
+		}
+		android::base::unique_fd input(TEMP_FAILURE_RETRY(
+				open(source.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW)));
+		android::base::unique_fd output(TEMP_FAILURE_RETRY(
+				open(destination.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+					 0600)));
+		if (input < 0 || output < 0) return false;
+		std::array<char, 64 * 1024> buffer;
+		for (;;) {
+			const ssize_t count = TEMP_FAILURE_RETRY(read(input.get(), buffer.data(), buffer.size()));
+			if (count < 0) return false;
+			if (count == 0) break;
+			if (!android::base::WriteFully(output.get(), buffer.data(), static_cast<size_t>(count)))
+				return false;
+		}
+		return fsync(output.get()) == 0;
+	}
+
+	void removeSqliteStage(const std::string& directory) {
+		for (const char* name : {"persistent.sqlite", "persistent.sqlite-wal",
+							 "persistent.sqlite-journal", "persistent.sqlite-shm"})
+			unlink((directory + "/" + name).c_str());
+		rmdir(directory.c_str());
+	}
+
+	bool copySqliteDb() {
+		const std::string current = "/tmp/misc/keystore";
+		const std::string stage = "/tmp/misc/keystore.stage";
+		const std::string previous = "/tmp/misc/keystore.previous";
+		property_set("ctl.stop", "keystore2");
+		if (!waitForInitState("keystore2", "stopped", std::chrono::seconds(10))) {
+			printf("Timed out stopping keystore2 before staging its database\n");
+			property_set("ctl.start", "keystore2");
+			return false;
+		}
+		mkdir("/tmp/misc", 0771);
+		removeSqliteStage(stage);
+		removeSqliteStage(previous);
+		if (mkdir(stage.c_str(), 0700) != 0) {
+			property_set("ctl.start", "keystore2");
+			return false;
+		}
+		const bool have_wal = access("/data/misc/keystore/persistent.sqlite-wal", F_OK) == 0;
+		const bool have_journal = access("/data/misc/keystore/persistent.sqlite-journal", F_OK) == 0;
+		bool copied = !(have_wal && have_journal) &&
+				copySqliteFile("persistent.sqlite", stage, true);
+		if (copied && have_wal) copied = copySqliteFile("persistent.sqlite-wal", stage, true);
+		if (copied && have_journal)
+			copied = copySqliteFile("persistent.sqlite-journal", stage, true);
+		android::base::unique_fd stage_fd(open(stage.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+		if (copied && (stage_fd < 0 || fsync(stage_fd.get()) != 0)) copied = false;
+		bool moved_current = false;
+		if (copied && rename(current.c_str(), previous.c_str()) == 0) moved_current = true;
+		else if (copied && errno != ENOENT) copied = false;
+		if (copied && rename(stage.c_str(), current.c_str()) != 0) {
+			if (moved_current) rename(previous.c_str(), current.c_str());
+			copied = false;
+		}
+		if (!copied) removeSqliteStage(stage);
+		if (copied) removeSqliteStage(previous);
+		android::base::unique_fd parent_fd(open("/tmp/misc", O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+		if (copied && parent_fd >= 0) fsync(parent_fd.get());
+		property_set("ctl.start", "keystore2");
+		if (!copied || !waitForAidlService(
+				"android.system.keystore2.IKeystoreService/default", std::chrono::seconds(20)).get()) {
+			printf("Failed to stage the complete Keystore2 database\n");
+			return false;
+		}
+		return true;
 	}
 
 	/* C++ replacement for function of the same name
@@ -530,6 +627,10 @@ namespace keystore {
 		std::string spblob_data;
 		if (!Get_Spblob_Data(spblob_path, handle_str, ".spblob", "spblob", &spblob_data))
 			return disk_decryption_secret_key;
+		if (spblob_data.size() < 14) {
+			printf("Synthetic-password blob is truncated\n");
+			return disk_decryption_secret_key;
+		}
 		unsigned char* byteptr = (unsigned char*)spblob_data.data();
 		if (*byteptr != SYNTHETIC_PASSWORD_VERSION_V2 && *byteptr != SYNTHETIC_PASSWORD_VERSION_V1
 				&& *byteptr != SYNTHETIC_PASSWORD_VERSION_V3) {
@@ -582,8 +683,13 @@ namespace keystore {
 				.Authorization(::keymint::TAG_MAC_LENGTH, maclen);
 
 			ks2::KeyEntryResponse keyEntryResponse;
-			::ndk::SpAIBinder keystoreBinder(AServiceManager_checkService("android.system.keystore2.IKeystoreService/default"));
+			::ndk::SpAIBinder keystoreBinder(waitForAidlService(
+					"android.system.keystore2.IKeystoreService/default", std::chrono::seconds(20)));
 			auto keystore = ks2::IKeystoreService::fromBinder(keystoreBinder);
+			if (!keystore) {
+				printf("Failed to connect to keystore2\n");
+				return disk_decryption_secret_key;
+			}
 			auto rc = keystore->getKeyEntry(keyDescriptor(keystore_alias), &keyEntryResponse);
 			if (!rc.isOk()) {
 				auto error = unwrapError(rc);
@@ -612,6 +718,10 @@ namespace keystore {
 				return disk_decryption_secret_key;
 			}
 
+			if (!optPlaintext || optPlaintext->size() <= 28) {
+				printf("Keystore returned an invalid synthetic-password payload\n");
+				return disk_decryption_secret_key;
+			}
 			size_t keystore_result_size = optPlaintext->size();
 			unsigned char* keystore_result = (unsigned char*)malloc(keystore_result_size);
 			if (!keystore_result) {
@@ -622,12 +732,14 @@ namespace keystore {
 
 			const unsigned char* intermediate_iv = keystore_result;
 			// printf("intermediate_iv: "); output_hex((const unsigned char*)intermediate_iv, 12); printf("\n");
-			const unsigned char* intermediate_cipher_text = (const unsigned char*)keystore_result + 12; // The cipher text comes immediately after the IV
-			int cipher_size = keystore_result_size - 12;
+			const unsigned char* intermediate_cipher_text = (const unsigned char*)keystore_result + 12;
+			const int cipher_size = static_cast<int>(keystore_result_size - 12 - 16);
+			const unsigned char* tag = intermediate_cipher_text + cipher_size;
 			// First we personalize as seen https://android.googlesource.com/platform/frameworks/base/+/android-8.0.0_r23/services/core/java/com/android/server/locksettings/SyntheticPasswordCrypto.java#102
 			void* personalized_application_id = PersonalizedHashBinary(PERSONALISATION_APPLICATION_ID, (const char*)application_id, application_id_size);
 			if (!personalized_application_id) {
 				printf("Unable to obtain personalized_application_id\n");
+				free(keystore_result);
 				return disk_decryption_secret_key;
 			}
 			// printf("personalized application id: "); output_hex((unsigned char*)personalized_application_id, SHA512_DIGEST_LENGTH); printf("\n");
@@ -637,20 +749,36 @@ namespace keystore {
 			EVP_CIPHER_CTX *d_ctx = EVP_CIPHER_CTX_new();
 			const unsigned char* key = (const unsigned char*)personalized_application_id; // The key is the now personalized copy of the application ID
 			// printf("key: "); output_hex((const unsigned char*)key, 32); printf("\n");
-			EVP_DecryptInit(d_ctx, EVP_aes_256_gcm(), key, intermediate_iv);
+			if (!d_ctx || EVP_DecryptInit_ex(d_ctx, EVP_aes_256_gcm(), nullptr, key, intermediate_iv) != 1) {
+				EVP_CIPHER_CTX_free(d_ctx);
+				free(personalized_application_id);
+				free(keystore_result);
+				return disk_decryption_secret_key;
+			}
 			unsigned char* secret_key = (unsigned char*)malloc(cipher_size);
 			if (!secret_key) {
 				printf("malloc failure on secret key\n");
+				EVP_CIPHER_CTX_free(d_ctx);
+				free(personalized_application_id);
+				free(keystore_result);
 				return disk_decryption_secret_key;
 			}
-			EVP_DecryptUpdate(d_ctx, secret_key, &actual_size, intermediate_cipher_text, cipher_size);
-			unsigned char tag[AES_BLOCK_SIZE];
-			EVP_CIPHER_CTX_ctrl(d_ctx, EVP_CTRL_GCM_SET_TAG, 16, tag);
-			EVP_DecryptFinal_ex(d_ctx, secret_key + actual_size, &final_size);
+			if (EVP_DecryptUpdate(d_ctx, secret_key, &actual_size, intermediate_cipher_text,
+						  cipher_size) != 1 ||
+				EVP_CIPHER_CTX_ctrl(d_ctx, EVP_CTRL_GCM_SET_TAG, 16,
+								const_cast<unsigned char*>(tag)) != 1 ||
+				EVP_DecryptFinal_ex(d_ctx, secret_key + actual_size, &final_size) != 1) {
+				printf("Synthetic-password payload authentication failed\n");
+				EVP_CIPHER_CTX_free(d_ctx);
+				free(personalized_application_id);
+				free(keystore_result);
+				free(secret_key);
+				return disk_decryption_secret_key;
+			}
 			EVP_CIPHER_CTX_free(d_ctx);
 			free(personalized_application_id);
 			free(keystore_result);
-			int secret_key_real_size = actual_size - 16;
+			int secret_key_real_size = actual_size + final_size;
 			// printf("secret key:  "); output_hex((const unsigned char*)secret_key, secret_key_real_size); printf("\n");
 			// The payload data from the keystore update is further personalized at https://android.googlesource.com/platform/frameworks/base/+/android-8.0.0_r23/services/core/java/com/android/server/locksettings/SyntheticPasswordManager.java#153
 			// We now have the disk decryption key!
@@ -719,6 +847,7 @@ bool Decrypt_CE_storage(const userid_t user_id, const std::string& secret) {
 //  * https://android.googlesource.com/platform/frameworks/base/+/android-8.0.0_r23/services/core/java/com/android/server/locksettings/LockSettingsService.java#1998 */
 bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password) {
 	printf("Attempting to decrypt user's synthetic password\n");
+	property_set("vendor.recovery.crypto.ce_error", "none");
 	bool retval = false;
 	void* weaver_key = NULL;
 	password_data_struct pwd;
@@ -737,6 +866,10 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
 	// Get the handle: https://android.googlesource.com/platform/frameworks/base/+/android-8.0.0_r23/services/core/java/com/android/server/locksettings/LockSettingsService.java#2017
 	KeystoreInfo keystore_info;
 	std::string handle_str = keystore_info.getHandle(user_id);
+	if (handle_str.empty() || !android::keystore::copySqliteDb()) {
+		printf("Failed to stage Keystore2 state for user %u\n", user_id);
+		return Free_Return(retval, weaver_key, &pwd);
+	}
 	// Now we begin driving unwrapPasswordBasedSyntheticPassword from: https://android.googlesource.com/platform/frameworks/base/+/android-8.0.0_r23/services/core/java/com/android/server/locksettings/SyntheticPasswordManager.java#758
 	// First we read the password data which contains scrypt parameters
 	// printf("pwd N %i R %i P %i salt ", pwd.scryptN, pwd.scryptR, pwd.scryptP); output_hex((char*)pwd.salt, pwd.salt_len); printf("\n");
@@ -754,7 +887,6 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
 			return Free_Return(retval, weaver_key, &pwd);
 		}
 	} else {
-		android::keystore::copySqliteDb(); // early copy db for keystore
 		std::string defpassword = "default-password";
 		memcpy(password_token, defpassword.data(), defpassword.length());
 	}
@@ -780,7 +912,8 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
 		// Called from https://android.googlesource.com/platform/frameworks/base/+/android-8.0.0_r23/services/core/java/com/android/server/locksettings/SyntheticPasswordManager.java#776
 		android::vold::Weaver weaver;
 		if (!weaver) {
-			printf("Failed to get weaver service\n");
+			printf("Unsupported credential: Weaver record exists but no compatible Weaver service is available\n");
+			property_set("vendor.recovery.crypto.ce_error", "weaver_service_unavailable");
 			return Free_Return(retval, weaver_key, &pwd);
 		}
 		// Get the key size from weaver service
@@ -846,11 +979,12 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
 			android::sp<android::hardware::gatekeeper::V1_0::IGatekeeper> gk_device;
 			constexpr const char gatekeeperServiceName[] = "android.hardware.gatekeeper.IGatekeeper/default";
 			if (AServiceManager_isDeclared(gatekeeperServiceName)) {
-				::ndk::SpAIBinder ks2Binder(AServiceManager_waitForService(gatekeeperServiceName));
+				::ndk::SpAIBinder ks2Binder(android::keystore::waitForAidlService(
+						gatekeeperServiceName, std::chrono::seconds(20)));
 				aidl_gk_device = AidlIGatekeeper::fromBinder(ks2Binder);
 			}
 			if (!aidl_gk_device) {
-				gk_device = ::android::hardware::gatekeeper::V1_0::IGatekeeper::getService();
+				gk_device = ::android::hardware::gatekeeper::V1_0::IGatekeeper::tryGetService();
 			}
 
 			if (!aidl_gk_device && !gk_device) {
@@ -888,6 +1022,7 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
 				} else {
 					gkResponse = GKResponse::error();
 					printf("gatekeeper verification failed\n");
+					property_set("vendor.recovery.crypto.ce_error", "credential_rejected");
 					return Free_Return(retval, weaver_key, &pwd);
 				}
 			}
@@ -946,15 +1081,23 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
 					authToken.authenticatorType = static_cast<HardwareAuthenticatorType>(
 							betoh32(hwAuthToken->authenticator_type));
 					authToken.mac.assign(&hwAuthToken->hmac[0], &hwAuthToken->hmac[32]);
-					AIBinder* authzAIBinder = AServiceManager_getService("android.security.authorization");
-					::ndk::SpAIBinder binder(authzAIBinder);
+					::ndk::SpAIBinder binder(android::keystore::waitForAidlService(
+							"android.security.authorization", std::chrono::seconds(20)));
 					auto service = aidl::android::security::authorization::IKeystoreAuthorization::fromBinder(binder);
 					if (service == NULL) {
 						printf("error: could not connect to keystore service\n");
 						ALOGE("error: could not connect to keystore service\n");
+						return Free_Return(retval, weaver_key, &pwd);
 					}
 					auto binder_result = service->addAuthToken(authToken);
+					if (!binder_result.isOk()) {
+						printf("error: keystore authorization rejected auth token\n");
+						return Free_Return(retval, weaver_key, &pwd);
+					}
 				}
+			} else {
+				property_set("vendor.recovery.crypto.ce_error", "credential_rejected");
+				return Free_Return(retval, weaver_key, &pwd);
 			}
 
 		}
@@ -966,13 +1109,16 @@ bool Decrypt_User_Synth_Pass(const userid_t user_id, const std::string& Password
 		PASSWORD_TOKEN_SIZE + SHA512_DIGEST_LENGTH, auth_token_len);
 	if (!secret.size()) {
 		printf("failed to unwrapSyntheticPasswordBlob\n");
+		property_set("vendor.recovery.crypto.ce_error", "synthetic_password_unwrap_failed");
 		return Free_Return(retval, weaver_key, &pwd);
 	}
 
 	if (!Decrypt_CE_storage(user_id, secret)) {
+		property_set("vendor.recovery.crypto.ce_error", "ce_key_install_failed");
 		return Free_Return(retval, weaver_key, &pwd);
 	}
 
+	property_set("vendor.recovery.crypto.ce_error", "none");
 	retval = true;
 	return Free_Return(retval, weaver_key, &pwd);
 }
