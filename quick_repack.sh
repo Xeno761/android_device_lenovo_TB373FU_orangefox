@@ -27,7 +27,7 @@ RELEASE_EPOCH=${RECOVERY_BUILD_EPOCH:-1825632000}
 RELEASE_DATE=$(date -u -d "@$RELEASE_EPOCH" '+%a %b %e %H:%M:%S UTC %Y')
 sed -i "s|^FOX_BUILD_DATE=.*|FOX_BUILD_DATE=\"$RELEASE_DATE\"|" \
   "$PROD/recovery/root/system/etc/fox.cfg"
-sed -i -E "s#^(ro\.(build|bootimage)\.build\.date\.utc_fox)=.*$#\1=$RELEASE_EPOCH#" \
+sed -i -E "s#^(ro\.(build|bootimage)\.build\.date\.utc_fox)=.*#\1=$RELEASE_EPOCH#" \
   "$PROD/recovery/root/system/etc/fox.cfg"
 sed -i -E \
   -e "s|^([^=]*build\.date)=.*$|\1=$RELEASE_DATE|" \
