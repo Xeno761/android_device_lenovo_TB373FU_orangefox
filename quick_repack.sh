@@ -43,12 +43,9 @@ cp -a "$PROD/system/lib64/libminuitwrp.so" "$PROD/recovery/root/system/lib64/lib
 test -f "$PROD/system/bin/tb373fu_crypto_profile"
 cp -a "$PROD/system/bin/tb373fu_crypto_profile" "$PROD/recovery/root/system/bin/tb373fu_crypto_profile"
 cp -a "$FOX/vendor/recovery/FoxExtras/sbin/foxstart.sh" "$PROD/recovery/root/sbin/foxstart.sh"
-# Theme XML is data, not compiled code. Sync the final 0.25 cm Files sort
-# adjustment without forcing an otherwise identical Android rebuild.
-cp -a "$TREE/components/recovery/gui/theme/landscape_hdpi/pages/files.xml" \
-  "$PROD/recovery/root/twres/pages/files.xml"
-cp -a "$TREE/components/recovery/gui/theme/landscape_hdpi/resources/vars.xml" \
-  "$PROD/recovery/root/twres/resources/vars.xml"
+# Theme XML/SVG resources are data, not compiled code. Sync the complete
+# generated landscape theme so clean repacks include every reviewed UI fix.
+cp -a "$FOX/bootable/recovery/gui/theme/landscape_hdpi/." "$PROD/recovery/root/twres/"
 
 echo "[2/6] Enforcing /etc -> /system/etc symlink"
 if [ ! -L "$PROD/recovery/root/etc" ]; then

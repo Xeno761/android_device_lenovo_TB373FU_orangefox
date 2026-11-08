@@ -16,6 +16,16 @@ on init
     setprop crypto.ready 0
     setprop vendor.recovery.crypto.profile detecting
 
+service tb373fu_usb_storage /system/bin/tb373fu_usb_storage.sh
+    class core
+    user root
+    group root system
+    disabled
+    seclabel u:r:recovery:s0
+
+on init
+    start tb373fu_usb_storage
+
 on fs
     install_keyring
     mount pstore pstore /sys/fs/pstore
