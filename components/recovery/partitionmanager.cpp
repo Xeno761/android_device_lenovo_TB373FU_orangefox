@@ -2138,6 +2138,15 @@ int TWPartitionManager::Resize_By_Path(string Path, bool Display_Error) {
 void TWPartitionManager::Update_System_Details(void) {
 	std::vector<TWPartition*>::iterator iter;
 	int data_size = 0;
+	if (android::base::GetProperty("vendor.recovery.crypto.profile", "") == "plaintext") {
+		TWPartition* data = Find_Partition_By_Path("/data");
+		if (data && data->Mount(false)) {
+			data->Recreate_Media_Folder();
+			LOGINFO("Plaintext /data media directory prepared before MTP startup.\n");
+		} else {
+			LOGERR("Plaintext /data could not be prepared before MTP startup.\n");
+		}
+	}
   	#ifdef OF_REPORT_HARMLESS_MOUNT_ISSUES
   	bool reporter = true;
   	#else

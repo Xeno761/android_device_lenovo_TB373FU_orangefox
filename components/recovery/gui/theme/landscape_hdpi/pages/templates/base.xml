@@ -135,11 +135,6 @@
 				<text>{@file_manager_btn}</text>
 			</text>
 			<button style="nav_panel_btn">
-				<condition var1="nav_panel_id" var2="0" />
-				<placement x="%nav_item_1%" y="%nav_item_y%" placement="4" />
-				<action function="page">menu</action>
-			</button>
-			<button style="nav_panel_btn">
 				<condition var1="nav_panel_id" op="!=" var2="0" />
 				<placement x="%nav_item_1%" y="%nav_item_y%" placement="4" />
 				<action function="page">filemanagerlist</action>

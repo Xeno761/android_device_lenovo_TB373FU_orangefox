@@ -432,6 +432,9 @@
 		<page name="ext_custom_nav">
 			<action>
 				<action function="set">of_reload_back=ext_custom_nav</action>
+				<action function="set">navbar_disable_tmp=%navbar_disable%</action>
+				<action function="set">navbar_disable_add_tmp=%navbar_disable_add%</action>
+				<action function="set">real_gestures_enable_tmp=%real_gestures_enable%</action>
 			</action>
 			<!-- Enabled -->
 			<image>
@@ -597,6 +600,11 @@
 			</action>
 		</page>
 		<page name="ext_custom_nav_no_switch">
+			<action>
+				<action function="set">navbar_disable_tmp=%navbar_disable%</action>
+				<action function="set">navbar_disable_add_tmp=%navbar_disable_add%</action>
+				<action function="set">real_gestures_enable_tmp=%real_gestures_enable%</action>
+			</action>
 			<template name="base" />
 			<text style="text_ab_title">
 				<placement x="%col1_x_indent%" y="%ab_bc_y%" />

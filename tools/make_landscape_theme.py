@@ -21,6 +21,7 @@ PANEL_W, PANEL_H = 2944, 1840
 OLD_W = 1080
 DELTA = PANEL_W - OLD_W
 MARGIN = 48
+POWER_GAP = 64
 CONTENT_W = PANEL_W - 2 * MARGIN
 CENTER = PANEL_W // 2
 COLUMN_W = (CONTENT_W - MARGIN) // 2
@@ -209,8 +210,37 @@ def place(node, **attributes):
 
 def reflow_pages(trees):
     pages = {page.get("name"): page for tree in trees.values() for page in tree.findall("./pages/page")}
+
+    # The active Files navigation item is already the current page. Do not let
+    # its click target open the redundant menu overlay.
+    base_nav = trees["pages/templates/base.xml"].find(
+        "./templates/template[@name='base_nav_basic']")
+    for button in list(base_nav.findall("button")):
+        condition = button.find("condition[@var1='nav_panel_id'][@var2='0']")
+        action = button.find("action[@function='page']")
+        if condition is not None and action is not None and action.text == "menu":
+            base_nav.remove(button)
+
+    # These pages can be opened directly, bypassing ext_custom_reset. Seed the
+    # temporary state locally so disabling gestures never produces a blank UI.
+    def initialize_navbar_page(page, keep_existing_action):
+        action = page.find("action") if keep_existing_action else None
+        if action is None:
+            action = ET.Element("action")
+            page.insert(0, action)
+        existing = {node.text for node in action.findall("action[@function='set']")}
+        for value in ("navbar_disable_tmp=%navbar_disable%",
+                      "navbar_disable_add_tmp=%navbar_disable_add%",
+                      "real_gestures_enable_tmp=%real_gestures_enable%"):
+            if value not in existing:
+                node = ET.SubElement(action, "action", {"function": "set"})
+                node.text = value
+
+    initialize_navbar_page(pages["ext_custom_nav"], True)
+    initialize_navbar_page(pages["ext_custom_nav_no_switch"], False)
+
     reboot = pages["reboot"]
-    power_width = (CONTENT_W - 2 * MARGIN) // 3
+    power_width = (CONTENT_W - 2 * POWER_GAP) // 3
     power_lefts = (MARGIN, (PANEL_W - power_width) // 2, PANEL_W - MARGIN - power_width)
     power_conditions = ("tw_reboot_poweroff", "tw_reboot_system", "tw_reboot_recovery")
     cards = reboot.findall("button[@style='power_card']")
@@ -527,7 +557,7 @@ def build_landscape_files(source):
     images = trees["resources/images.xml"]
     shapes = {shape.get("name"): shape for shape in images.iter("shape")}
     shape_widths = {
-        "power_card": str((CONTENT_W - 2 * MARGIN) // 3),
+        "power_card": str((CONTENT_W - 2 * POWER_GAP) // 3),
         "search_bar_bg": str(CONTENT_W),
         "main_switch_card_active": str(PANEL_W - 80),
         "main_switch_card_not_active": str(PANEL_W - 80),

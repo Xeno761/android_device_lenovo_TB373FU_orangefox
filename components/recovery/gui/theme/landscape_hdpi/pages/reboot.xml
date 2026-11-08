@@ -89,18 +89,18 @@
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_poweroff" var2="1" />
 				<image resource="power_off" />
-				<placement x="506" y="%pc_icon_y%" placement="4" />
+				<placement x="501" y="%pc_icon_y%" placement="4" />
 			</image>
 			<text style="text_power_card">
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_poweroff" var2="1" />
-				<placement x="506" y="%pc_text_y%" placement="5" />
+				<placement x="501" y="%pc_text_y%" placement="5" />
 				<text>{@rb_poweroff_btn}</text>
 			</text>
 			<button style="power_card">
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_system" var2="1" />
-				<placement x="1013" y="%pc_y%" />
+				<placement x="1019" y="%pc_y%" />
 				<action function="set">tw_action_param=system</action>
 				<action function="page">rebootcheckoverlay</action>
 			</button>
@@ -108,18 +108,18 @@
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_system" var2="1" />
 				<image resource="android" />
-				<placement x="1471" y="%pc_icon_y%" placement="4" />
+				<placement x="1472" y="%pc_icon_y%" placement="4" />
 			</image>
 			<text style="text_power_card">
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_system" var2="1" />
-				<placement x="1471" y="%pc_text_y%" placement="5" />
+				<placement x="1472" y="%pc_text_y%" placement="5" />
 				<text>{@rb_system_btn}</text>
 			</text>
 			<button style="power_card">
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_recovery" var2="1" />
-				<placement x="1979" y="%pc_y%" />
+				<placement x="1990" y="%pc_y%" />
 				<action function="set">tw_action_param=recovery</action>
 				<action function="page">rebootcheckoverlay</action>
 			</button>
@@ -127,12 +127,12 @@
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_recovery" var2="1" />
 				<image resource="mobile_wrench" />
-				<placement x="2437" y="%pc_icon_y%" placement="4" />
+				<placement x="2443" y="%pc_icon_y%" placement="4" />
 			</image>
 			<text style="text_power_card">
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_recovery" var2="1" />
-				<placement x="2437" y="%pc_text_y%" placement="5" />
+				<placement x="2443" y="%pc_text_y%" placement="5" />
 				<text>{@rb_recovery_btn}</text>
 			</text>
 			<image>
