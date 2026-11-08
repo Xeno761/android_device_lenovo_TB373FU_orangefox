@@ -18,7 +18,7 @@
 		<shape name="nb_gesture_line" w="210" h="7" color="%text%" radius="-1" />
 		<shape name="search_bar_bg" color="%cards_bg%" radius="36" w="2848" h="260" />
 		<shape name="nav_pill" color="%accent%" radius="-1" w="%np_pill_w%" h="%np_pill_h%" />
-		<shape name="power_card" color="%cards_bg%" radius="32" w="906" h="294" />
+		<shape name="power_card" color="%cards_bg%" radius="32" w="880" h="260" />
 		<shape name="nb_empty" color="#00000000" w="%row_navbtn_w%" h="144" />
 		<shape name="nb_hl" color="#B8B8B842" radius="-1" w="%row_navbtn_w%" h="144" />
 		<shape name="nav_bg" color="%cards_bg%" radius="36" w="%nav_panel_w%" h="%nav_panel_h%" />

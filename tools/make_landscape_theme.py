@@ -21,7 +21,7 @@ PANEL_W, PANEL_H = 2944, 1840
 OLD_W = 1080
 DELTA = PANEL_W - OLD_W
 MARGIN = 48
-POWER_GAP = 64
+POWER_GAP = 104
 CONTENT_W = PANEL_W - 2 * MARGIN
 CENTER = PANEL_W // 2
 COLUMN_W = (CONTENT_W - MARGIN) // 2
@@ -78,7 +78,7 @@ def layout_variables(root):
         "nav_panel_x": MARGIN, "nav_panel_full_h": 360, "nav_item_w": CONTENT_W // 4,
         "row_navbtn_w": PANEL_W // 3,
         "back_button_x": round(PANEL_W / 6), "slideout_button_x": round(PANEL_W * 5 / 6),
-        "keyboard_y": "%screen_h%-912", "keyboard_num_y": "%screen_h%-1028",
+        "keyboard_y": "%screen_h%-912", "keyboard_num_y": "%screen_h%-1020",
         "keyboard_terminal_y": "%screen_h%-1008", "keyboard_term_num_y": "%screen_h%-1124",
         "fm_search_h": "%screen_min_cut%-1152", "fm_search_num_h": "%screen_min_cut%-1260",
         "terminal_height": "%screen_min_cut%-1144", "terminal_num_height": "%screen_min_cut%-1260",
@@ -554,6 +554,14 @@ def build_landscape_files(source):
             placement.set("x", "%col1_x_neg%")
         if placement is not None and placement.get("y") == "%ab_h%" and placement.get("h") == "%screen_h%":
             placement.set("h", "%gesture_basic_h%")
+    keyboard_templates = trees["pages/templates/keyboard.xml"]
+    for keyboard in keyboard_templates.iter("keyboard"):
+        placement = keyboard.find("placement")
+        if placement is not None and placement.get("y") == "%keyboard_num_y%":
+            placement.set("h", "104")
+            keysize = keyboard.find("./layout1/keysize")
+            if keysize is not None:
+                keysize.set("height", "104")
     images = trees["resources/images.xml"]
     shapes = {shape.get("name"): shape for shape in images.iter("shape")}
     shape_widths = {
@@ -568,6 +576,7 @@ def build_landscape_files(source):
         if name not in shapes:
             raise ValueError("required horizontal resource missing: " + name)
         shapes[name].set("w", width)
+    shapes["power_card"].set("h", "260")
     two_tab_shape = copy.deepcopy(shapes["tab_hl"])
     two_tab_shape.set("name", "ls_tab_hl_two")
     two_tab_shape.set("w", str(PANEL_W // 2 - 48))

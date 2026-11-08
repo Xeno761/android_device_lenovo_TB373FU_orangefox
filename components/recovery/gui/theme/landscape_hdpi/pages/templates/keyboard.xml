@@ -52,12 +52,12 @@
 			<keyboard>
 				<condition var1="key_numbar" var2="1" />
 				<condition var1="tw_hide_kb" var2="0" />
-				<placement x="0" y="%keyboard_num_y%" w="2944" h="116" />
+				<placement x="0" y="%keyboard_num_y%" w="2944" h="104" />
 				<background color="%keyboard_bg%" />
 				<key-alphanumeric color="%keyboard_bg%" font="keylabel" textcolor="%text%" />
 				<highlight color="%keyboard_hl%" />
 				<layout1>
-					<keysize height="116" width="294" />
+					<keysize height="104" width="294" />
 					<row1 key01="294:1" key02="295:2" key03="294:3" key04="295:4" key05="294:5" key06="294:6" key07="295:7" key08="294:8" key09="295:9" key10="294:0" />
 				</layout1>
 			</keyboard>

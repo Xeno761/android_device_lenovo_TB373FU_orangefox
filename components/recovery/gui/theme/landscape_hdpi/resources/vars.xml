@@ -196,8 +196,8 @@
 		<variable name="dbg_b" value="main" />
 		<!-- Power Menu -->
 		<variable name="pc_y" value="%cutout_w%+108" />
-		<variable name="pc_icon_y" value="%cutout_w%+240" />
-		<variable name="pc_text_y" value="%cutout_w%+320" />
+		<variable name="pc_icon_y" value="%cutout_w%+216" />
+		<variable name="pc_text_y" value="%cutout_w%+292" />
 		<!-- Content placement -->
 		<variable name="col1_x" value="48" />
 		<variable name="col1_x_neg" value="2896" />
@@ -431,7 +431,7 @@
 		<!-- Keyboard -->
 		<variable name="keyboard_y" value="%screen_h%-912" />
 		<variable name="keyboard_terminal_y" value="%screen_h%-1008" />
-		<variable name="keyboard_num_y" value="%screen_h%-1028" />
+		<variable name="keyboard_num_y" value="%screen_h%-1020" />
 		<variable name="keyboard_term_num_y" value="%screen_h%-1124" />
 		<!-- Input fields -->
 		<variable name="input_encr_width" value="2560" />

@@ -1223,20 +1223,25 @@
 				<condition var1="credits_page" var2="2"/>
 				<placement x="%col1_x%" y="%about_content_y%" w="%content_w%" h="%about_content_h%"/>
 				<font resource="body1" spacing="12" color="%text%"/>
-				<text>TB373FU Device Changelog - 2026-11-06</text>
+				<text>TB373FU Device Changelog - 2027-11-08</text>
 				<text>Maintainer: XenoOP</text>
 				<text> </text>
-				<text>- File-based decryption and access to decrypted internal storage.</text>
-				<text>- Preserve the device kernel, platform ramdisk and drivers.</text>
-				<text>- Native 2944 x 1840 landscape UI, dark default and full-width keyboard.</text>
+				<text>- Adaptive FBE v2 metadata and user decryption for Android 14 through 17.</text>
+				<text>- Runtime ROM SPL, Oplus fingerprint and installed Beanpod/Microtrust stack selection.</text>
+				<text>- Authenticated original-key proof with no persistent KeyMint upgrades.</text>
+				<text>- Coherent Keystore2 database staging and authenticated synthetic-password handling.</text>
+				<text>- Plaintext/DFE userdata detection before metadata checks.</text>
+				<text>- Same-session /data/media creation and MTP refresh after Format Data.</text>
+				<text>- Authenticated raw-userdata fstab handoff and dm-userdata duplicate filtering.</text>
+				<text>- Dynamic-partition, format and recovery-loop safety guards.</text>
+				<text>- Driver-preserving vendor_boot v4 repack, AVB validation and source provenance.</text>
+				<text>- Native 2944 x 1840 landscape UI, dark default and corrected keyboard spacing.</text>
+				<text>- Files navigation, Navigation Bar settings and reboot-card layout fixes.</text>
 				<text>- 120 Hz display mode, improved touch handling and time-based scrolling.</text>
-				<text>- Recovery USB MTP and ADB configuration, plus fastbootd support.</text>
-				<text>- Metadata wipe/format guards and safer partition/mount definitions.</text>
+				<text>- Recovery USB MTP, ADB and fastbootd support.</text>
 				<text>- Built-in offline credits, translator acknowledgements and changelog.</text>
 				<text> </text>
-				<text>Destructive formatting and backup restore have not been validated.</text>
-				<text> </text>
-				<text>Upstream OrangeFox R12.0</text>
+				<text>Upstream OrangeFox R12.1</text>
 				<text>Interface refresh, SVG icons and the Inter font, on the TWRP foundation.</text>
 			</textbox>
 

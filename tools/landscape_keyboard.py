@@ -258,7 +258,7 @@ def adapt_keyboard_theme(theme_path, width=2944, row_height=192) -> tuple[str, d
     ``theme_path`` accepts a string or pathlib.Path and names the source theme
     directory. Returned SVG keys include ``images/``, use forward slashes, and
     are safe to join to the destination theme. Main keyboards have four rows
-    (768 pixels by default); terminal/number bars remain 96/116 pixels high.
+    (768 pixels by default); terminal/number bars remain 96/104 pixels high.
     The caller must update keyboard/terminal Y variables and list viewports,
     and commit all returned texts transactionally. No generator is invoked.
     """
@@ -282,7 +282,7 @@ def adapt_keyboard_theme(theme_path, width=2944, row_height=192) -> tuple[str, d
             placement = node.find("placement")
             if placement is None:
                 raise ValueError("keyboard has no placement")
-            height = row_height if main else (96 if template.get("name") == "keyboardterminaltemplate" else 116)
+            height = row_height if main else (96 if template.get("name") == "keyboardterminaltemplate" else 104)
             adapted = []
             for layout in layouts:
                 rows = _adapt_layout(layout, width, height, role == "keyback_num")

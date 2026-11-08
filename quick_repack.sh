@@ -23,6 +23,14 @@ test -z "$(git -C "$TREE" status --porcelain)" || {
 
 echo "[1/6] Syncing device-tree recovery/root overlay"
 cp -a "$TREE"/recovery/root/. "$PROD/recovery/root/"
+RELEASE_EPOCH=${RECOVERY_BUILD_EPOCH:-1825632000}
+RELEASE_DATE=$(date -u -d "@$RELEASE_EPOCH" '+%a %b %e %H:%M:%S UTC %Y')
+sed -i "s|^FOX_BUILD_DATE=.*|FOX_BUILD_DATE=\"$RELEASE_DATE\"|" \
+  "$PROD/recovery/root/system/etc/fox.cfg"
+sed -i -E \
+  -e "s|^([^=]*build\.date)=.*$|\1=$RELEASE_DATE|" \
+  -e "s|^([^=]*build\.date\.utc[^=]*)=.*$|\1=$RELEASE_EPOCH|" \
+  "$PROD/recovery/root/prop.default"
 # Never carry an image-specific checksum list across repacks. The previous
 # TouchFix artifact retained a stale helper hash even though AVB was valid.
 rm -f "$PROD/recovery/root/ramdisk-files.sha256sum"
