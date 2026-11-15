@@ -6,6 +6,7 @@ PRODUCT_SOONG_NAMESPACES += device/lenovo/TB373FU
 
 # Resolve the active ROM before initializing the hardware crypto services.
 PRODUCT_PACKAGES += tb373fu_crypto_profile
+TARGET_RECOVERY_DEVICE_MODULES += tb373fu_crypto_profile
 PRODUCT_SYSTEM_DEFAULT_PROPERTIES += ro.recovery.crypto_profile=adaptive
 
 # API levels (stock launched on Android 14)

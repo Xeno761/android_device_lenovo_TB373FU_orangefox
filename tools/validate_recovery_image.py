@@ -51,12 +51,12 @@ def inspect_image(path):
         check(following % 8 == 0 and next_descriptor <= descriptor_end,
               "invalid AVB descriptor bounds")
         if tag == 0:
-            check(following >= 80, "invalid AVB property descriptor lengths")
+            check(following >= 16, "invalid AVB property descriptor lengths")
             key_size, value_size = struct.unpack_from(">QQ", image, descriptor + 16)
-            property_size = 80 + key_size + 1 + value_size + 1
+            property_size = 16 + key_size + 1 + value_size + 1
             check((property_size + 7) // 8 * 8 == following,
                   "invalid AVB property descriptor lengths")
-            payload = descriptor + 96
+            payload = descriptor + 32
             value_end = payload + key_size + 1 + value_size
             check(image[payload + key_size] == 0 and image[value_end] == 0,
                   "invalid AVB property descriptor terminators")

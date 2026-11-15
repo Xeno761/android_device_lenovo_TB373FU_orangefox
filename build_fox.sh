@@ -112,6 +112,10 @@ rm -rf out/target/product/TB373FU/recovery/root/twres
 echo "[3/4] Compiling adbd and vendorbootimage..."
 m adbd tb373fu_crypto_profile vendorbootimage -j"$BUILD_JOBS"
 
+# Ensure compiled recovery binaries are staged into recovery ramdisk root
+test -f "out/target/product/TB373FU/system/bin/tb373fu_crypto_profile" &&     cp -a "out/target/product/TB373FU/system/bin/tb373fu_crypto_profile" "out/target/product/TB373FU/recovery/root/system/bin/tb373fu_crypto_profile"
+test -f "out/target/product/TB373FU/system/lib64/libminuitwrp.so" &&     cp -a "out/target/product/TB373FU/system/lib64/libminuitwrp.so" "out/target/product/TB373FU/recovery/root/system/lib64/libminuitwrp.so"
+
 if [[ ${FOX_SKIP_REPACK:-0} == 1 ]]; then
     echo "Build completed; skipping external vendor_boot repack as requested."
     exit 0
