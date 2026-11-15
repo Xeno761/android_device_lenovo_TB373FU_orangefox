@@ -23,6 +23,7 @@ MediaTek MT6897/MT8792, NT36532 touchscreen. Maintainer: **XenoOP**.
   One UI 9 Android 17 while retaining the TB373FU vendor/boot firmware family.
 - Plaintext/DFE userdata detection and same-session MTP refresh after Format Data verified on-device.
 - Hotplug-safe removable USB storage discovery for Mount, wipe and MTP use.
+- Hotplug-safe MicroSD card storage (/external_sd) discovery and mounting.
 - Driver-preserving vendor_boot repacking, validated ramdisk framing and corrected HAL manifests.
 - Audited Mount/backup targets, consistent partition labels and guarded crypto-mapper release before Format Data.
 - Active-ROM crypto profile detection, normal Metadata recovery before inspection, and a no-upgrade key verification gate.

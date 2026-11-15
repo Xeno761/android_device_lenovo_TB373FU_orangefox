@@ -23,3 +23,4 @@ system_dlkm                  /system_dlkm    ext4    ro                        w
 
 # USB storage uses recovery-managed /dev/block/usb_otg* links created only for
 # SCSI devices whose sysfs removable flag is 1. Internal UFS sda/sdb/sdc are excluded.
+# MicroSD card storage uses /dev/block/mmcblk1* (MSDC1 controller 11240000.mmc).

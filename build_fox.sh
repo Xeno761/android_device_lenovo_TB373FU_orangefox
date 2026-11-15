@@ -6,7 +6,7 @@ ROOT=${FOX_SOURCE_ROOT:-/root/fox_14.1}
 TREE=$WORKSPACE
 export FOX_SOURCE_ROOT="$ROOT"
 test -d "$WORKSPACE"
-export RECOVERY_OUTPUT="${RECOVERY_OUTPUT:-$WORKSPACE/OrangeFox-TB373FU-Adaptive.img}"
+export RECOVERY_OUTPUT="${RECOVERY_OUTPUT:-$WORKSPACE/OrangeFox-TB373FU-AdaptiveDecrypt-v1.0.7.img}"
 test ! -e "$RECOVERY_OUTPUT" || { echo "Refusing to overwrite existing image: $RECOVERY_OUTPUT" >&2; exit 1; }
 
 echo "=========================================="
@@ -51,7 +51,7 @@ sync_overlay() {
 # OrangeFox Build Flags
 export FOX_BUILD_TYPE="Unofficial"
 export OF_MAINTAINER="XenoOP"
-export FOX_MAINTAINER_PATCH_VERSION=1
+export FOX_MAINTAINER_PATCH_VERSION=3
 export OF_DEVICE_WITHOUT_RECOVERY=1
 export FOX_VIRTUAL_AB_DEVICE=1
 export OF_SCREEN_W=2944

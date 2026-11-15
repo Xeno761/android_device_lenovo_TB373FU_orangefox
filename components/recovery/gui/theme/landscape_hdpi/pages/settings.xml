@@ -1066,6 +1066,8 @@
 				<text>- 120 Hz display mode, improved touch handling and time-based scrolling.</text>
 				<text>- Recovery USB MTP, ADB and fastbootd support.</text>
 				<text>- Hotplug-safe removable USB storage discovery for Mount and MTP.</text>
+				<text>- Hotplug-safe MicroSD card storage (/external_sd) support.</text>
+
 				<text>- Built-in offline credits, translator acknowledgements and changelog.</text>
 				<text> </text>
 				<text>Upstream OrangeFox R12.1</text>

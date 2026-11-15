@@ -28,5 +28,32 @@ while true; do
     if test -z "$selected"; then
         rm -f /dev/block/usb_otg /dev/block/usb_otg1
     fi
+
+    # Maintain stable recovery-only links for MicroSD card (MSDC1 11240000.mmc)
+    # Handles both mmcblk0 and mmcblk1, partitioned (*p1) and unpartitioned whole-disk.
+    sd_dev=""
+    if test -b /dev/block/mmcblk1; then
+        sd_dev="/dev/block/mmcblk1"
+    elif test -b /dev/block/mmcblk0; then
+        sd_dev="/dev/block/mmcblk0"
+        if ! test -e /dev/block/mmcblk1; then
+            ln -sf /dev/block/mmcblk0 /dev/block/mmcblk1
+        fi
+    fi
+
+    if test -n "$sd_dev"; then
+        if test -b "${sd_dev}p1"; then
+            ln -sf "${sd_dev}p1" /dev/block/mmcblk1p1
+        else
+            ln -sf "$sd_dev" /dev/block/mmcblk1p1
+        fi
+    else
+        if test -L /dev/block/mmcblk1p1; then
+            rm -f /dev/block/mmcblk1p1
+        fi
+        if test -L /dev/block/mmcblk1; then
+            rm -f /dev/block/mmcblk1
+        fi
+    fi
     sleep 1
 done
