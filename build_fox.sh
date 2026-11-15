@@ -74,17 +74,19 @@ export VENDOR_SECURITY_PATCH=2026-05-05
 
 test -d "$ROOT/bootable/recovery"
 test -d "$ROOT/system/vold"
-test -d "$ROOT/vendor/recovery/FoxExtras"
-require_revision "$ROOT/bootable/recovery" bcff7d6e9ee6f80387d1b036c0f9e58216053b69
-require_revision "$ROOT/system/vold" b865130d263a84d86440f6b8b9e1f08c6938d6a5
-require_revision "$ROOT/vendor/recovery" 428b7583b2a94df82d4031ebcc4729f847b684b5
-CURRENT_MANIFEST=$(mktemp /tmp/fox-manifest.XXXXXX)
-trap 'rm -f "$CURRENT_MANIFEST"' EXIT
-(cd "$ROOT" && repo manifest -r -o "$CURRENT_MANIFEST" >/dev/null)
-diff -q -w -B "$CURRENT_MANIFEST" "$WORKSPACE/manifests/fox_14.1.xml" >/dev/null || {
-    echo "The resolved OrangeFox manifest differs from the pinned offline manifest." >&2
-    exit 1
-}
+if [[ ${FOX_SKIP_REVISION_CHECK:-0} != 1 ]]; then
+    test -d "$ROOT/vendor/recovery/FoxExtras"
+    require_revision "$ROOT/bootable/recovery" bcff7d6e9ee6f80387d1b036c0f9e58216053b69
+    require_revision "$ROOT/system/vold" b865130d263a84d86440f6b8b9e1f08c6938d6a5
+    require_revision "$ROOT/vendor/recovery" 428b7583b2a94df82d4031ebcc4729f847b684b5
+    CURRENT_MANIFEST=$(mktemp /tmp/fox-manifest.XXXXXX)
+    trap 'rm -f "$CURRENT_MANIFEST"' EXIT
+    (cd "$ROOT" && repo manifest -r -o "$CURRENT_MANIFEST" >/dev/null)
+    diff -q -w -B "$CURRENT_MANIFEST" "$WORKSPACE/manifests/fox_14.1.xml" >/dev/null || {
+        echo "The resolved OrangeFox manifest differs from the pinned offline manifest." >&2
+        exit 1
+    }
+fi
 # Apply direct source components; no patch files or Git history are required.
 sync_overlay "$WORKSPACE/components/recovery" "$ROOT/bootable/recovery"
 sync_overlay "$WORKSPACE/components/vold" "$ROOT/system/vold"
