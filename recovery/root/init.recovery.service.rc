@@ -1,0 +1,5 @@
+# For starting recovery on 5.0 and newer
+service recovery /system/bin/recovery
+    disabled
+    socket recovery stream 422 system system
+    seclabel u:r:recovery:s0

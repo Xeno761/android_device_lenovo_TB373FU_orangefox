@@ -30,8 +30,16 @@ on fs
 
 # Keep UI decryption gated until the original metadata record has passed a
 # bounded direct KeyMint check that never calls upgradeKey.
-on early-boot
-    exec u:r:recovery:s0 root root -- /system/bin/sh /system/bin/tb373fu_wait_tee.sh
+service tb373fu_wait_tee /system/bin/sh /system/bin/tb373fu_wait_tee.sh
+    user root
+    group root
+    seclabel u:r:recovery:s0
+    disabled
+    oneshot
+    stdout_to_kmsg
+
+on boot
+    start tb373fu_wait_tee
 
 # Same trusted-app list as stock microtrust.rc.
 service teei_daemon /vendor/bin/teei_daemon \
