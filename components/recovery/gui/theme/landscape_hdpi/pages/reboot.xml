@@ -99,8 +99,7 @@
 				<condition var1="tw_reboot_system" var2="1" />
 				<placement x="1032" y="%pc_y%" />
 				<action function="mount">/metadata</action>
-				<action function="ftls">/system/bin/fox_rom_manager scan</action>
-				<action function="page">roms</action>
+				<action function="page">rm_default_boot_commit</action>
 			</button>
 			<image>
 				<condition var1="tw_busy" op="!=" var2="1" />

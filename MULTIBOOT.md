@@ -8,8 +8,11 @@ AVB hash, DTB and platform-fragment preservation checks. A complete regression
 pass, Android-side notification check and last-slot automatic restore boot test
 remain outstanding.
 
-The landscape theme includes a ROMs tab, reboot picker, private userdata size,
+The landscape theme includes a ROMs tab, private userdata size,
 rename (including a main-ROM display name), default selection and guest deletion.
+Reboot → System boots the saved default directly (stock when none is saved).
+Choose a different ROM explicitly from ROM Manager. An invalid guest default
+stops the reboot and reports an error rather than silently selecting another ROM.
 The image picker scans internal storage (bounded depth/count) for raw LP geometry;
 its read-only probe displays partition size, Android build properties and fingerprint.
 Sparse images are not supported by the native importer. Image property probing

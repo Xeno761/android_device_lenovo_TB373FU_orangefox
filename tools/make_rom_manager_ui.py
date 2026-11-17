@@ -100,6 +100,8 @@ def main():
 
     p=page('rm_boot_commit','Selecting ROM')
     a=node(p,'action'); action(a,'ftls','/system/bin/fox_rom_manager ui boot'); action(a,'page','rm_boot_result')
+    p=page('rm_default_boot_commit','Booting default ROM')
+    a=node(p,'action'); action(a,'ftls','/system/bin/fox_rom_manager boot-default'); action(a,'page','rm_boot_result')
     p=page('rm_boot_result','Selecting ROM')
     a=node(p,'action'); cond(a,'ftls_errcode',0); action(a,'set','tw_action_param=system'); action(a,'page','rebootcheck')
     a=node(p,'action'); cond(a,'ftls_errcode',0,'!='); action(a,'page','roms')
@@ -219,10 +221,11 @@ def main():
     # Redirect only the System card. The manager's inner boot uses rebootcheck.
     reboot=E.parse(ROOT/'pages/reboot.xml').getroot()
     for b in reboot.iter('button'):
-        if any(x.text=='tw_action_param=system' for x in b.findall('action')):
+        if any(x.attrib.get('var1')=='tw_reboot_system' for x in b.findall('condition')):
             for x in list(b):
                 if x.tag=='action': b.remove(x)
-            enter_actions(b)
+            action(b,'mount','/metadata')
+            action(b,'page','rm_default_boot_commit')
     save(ROOT/'pages/reboot.xml',reboot)
     wipe=E.parse(ROOT/'pages/wipe.xml').getroot()
     fmt=wipe.find("./pages/page[@name='formatdata']")

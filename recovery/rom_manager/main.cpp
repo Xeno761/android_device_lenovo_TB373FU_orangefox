@@ -502,6 +502,11 @@ int main(int argc,char** argv) {
         else if(action=="scan" && argc==2) uiScan();
         else if(action=="scan-super" && argc==2) scanSuper();
         else if(action=="probe-super" && argc==2) probeSuper();
+        else if(action=="boot-default" && argc==2) {
+            auto slot=text(prefs+"default"); if(slot.empty()) slot="stock";
+            reconcileProtection(); select(slot,false);
+            android::base::SetProperty("fox.rm.error","");
+        }
         else if(action=="protect-main" && argc==3) { check(std::string(argv[2])=="on" || std::string(argv[2])=="off","Use on or off"); protectMain(std::string(argv[2])=="on"); uiScan(); }
         else if(action=="ui" && argc==3) {
             std::string op=argv[2], slot=android::base::GetProperty("fox.rm.selected","stock");
