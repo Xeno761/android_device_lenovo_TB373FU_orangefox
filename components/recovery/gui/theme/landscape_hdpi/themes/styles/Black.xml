@@ -1,16 +1,13 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <recovery>
 	<resources>
 		<image name="bolt" filename="SVG/Icons/bolt.svg" retainaspect="1" scale="1.00" tint="#FFFFFF" />
-		<!-- Battery -->
 		<image name="battery100" filename="Default/Battery/battery100" retainaspect="1" />
 		<image name="battery75" filename="Default/Battery/battery75" retainaspect="1" />
 		<image name="battery50" filename="Default/Battery/battery50" retainaspect="1" />
 		<image name="battery25" filename="Default/Battery/battery25" retainaspect="1" />
 		<image name="battery15_good" filename="Default/Battery/battery15_good" retainaspect="1" />
-		<!-- Pie -->
 		<image name="battery_p" filename="Default/Battery/battery_p" retainaspect="1" />
-		<!-- New -->
 		<image name="battery_android_0" filename="SVG/Icons/battery_android_0.svg" retainaspect="1" scale="2.60" tint="#FFFFFF" />
 		<image name="battery_android_1" filename="SVG/Icons/battery_android_1.svg" retainaspect="1" scale="2.60" tint="#FFFFFF" />
 		<image name="battery_android_2" filename="SVG/Icons/battery_android_2.svg" retainaspect="1" scale="2.60" tint="#FFFFFF" />
@@ -20,25 +17,20 @@
 		<image name="battery_android_6" filename="SVG/Icons/battery_android_6.svg" retainaspect="1" scale="2.60" tint="#FFFFFF" />
 		<image name="battery_android_full" filename="SVG/Icons/battery_android_full.svg" retainaspect="1" scale="2.60" tint="#FFFFFF" />
 		<image name="battery_android_alert" filename="SVG/Icons/battery_android_alert.svg" retainaspect="1" scale="2.60" tint="#FFA244" />
-		<!-- Fullscreen Icons -->
 		<image name="fs_usb" filename="Default/FullscreenIcons/usb" retainaspect="1" />
 		<image name="unlock_icon" filename="Default/FullscreenIcons/unlock_icon" retainaspect="1" />
-		<!-- Keyboard -->
 		<image name="keyback" filename="SVG/Keyboard/key_butts_black.svg" />
 		<image name="keyback_num" filename="SVG/Keyboard/key_num_black.svg" />
-		<!-- Progress -->
 		<animation name="progress" filename="Default/Progress/indeterminate" />
 		<image name="progress_empty" filename="Default/Progress/progress_empty" />
 		<image name="progress_fill" filename="Default/Progress/progress_fill" />
 		<image name="progress_empty_small" filename="Default/Progress/progress_empty_small" />
-		<!-- Controls -->
 		<image name="switch_off" filename="SVG/Controls/switch_off.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="switch_on" filename="SVG/Controls/switch_on.svg" retainaspect="1" tint="#100E0D" />
 		<image name="checkbox_false" filename="SVG/Controls/checkbox_false_d.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="radio_false" filename="SVG/Controls/radio_false_d.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="slider_classic" filename="SVG/Controls/slider_classic.svg" retainaspect="1" tint="#000000" />
 		<image name="quick_arrow" filename="SVG/Controls/qa_arrow.svg" retainaspect="1" tint="#FFFFFF" />
-		<!-- Dialogs -->
 		<image name="arrow" filename="SVG/Dialog/arrow.svg" tint="#FFFFFF" />
 		<image name="arrow_d" filename="SVG/Dialog/arrow_d.svg" tint="#FFFFFF" />
 		<image name="sort_select" filename="Light/FAB/accept" />
@@ -46,13 +38,10 @@
 		<image name="menu_sort" filename="SVG/Dialog/menu_sort.svg" tint="#100E0D" />
 		<image name="snackbar" filename="SVG/Dialog/snackbar.svg" tint="#100E0D" />
 		<image name="fm_sort" filename="SVG/Dialog/fm_sort.svg" tint="#100E0D" />
-		<!-- OTA -->
 		<image name="ota_icon" filename="Default/FullscreenIcons/ota_icon" retainaspect="1" />
 		<image name="progress_fill_small" filename="Default/Progress/progress_fill_small" />
-		<!-- About -->
 		<image name="card" filename="SVG/About/card.svg" retainaspect="1" tint="#000000" />
 		<image name="logo_about" filename="SVG/Logos/logo_w.svg" retainaspect="1" />
-		<!-- Accents -->
 		<image name="accent_black" filename="SVG/Workshop/selector.svg" retainaspect="1" tint="#D7DEE6" />
 		<image name="accent_fox" filename="SVG/Workshop/selector.svg" retainaspect="1" tint="#ED6F02" />
 		<image name="accent_google" filename="SVG/Workshop/selector.svg" retainaspect="1" tint="#8AB4F8" />
@@ -71,7 +60,6 @@
 		<image name="fab_add" filename="Default/FAB/add" retainaspect="1" />
 		<image name="fab_usb" filename="Default/FAB/usb" retainaspect="1" />
 		<image name="fab_credits" filename="Default/FAB/credits" retainaspect="1" />
-		<!-- NavBar -->
 		<image name="nb_slideout" filename="SVG/NavBar/slideout.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="nb_slideout_pie" filename="SVG/NavBar/slideout_pie.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="nb_home" filename="SVG/NavBar/home.svg" retainaspect="1" tint="#FFFFFF" />
@@ -80,7 +68,6 @@
 		<image name="nb_back_pie" filename="SVG/NavBar/back_pie.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="nb_hide" filename="SVG/NavBar/hide.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="nb_hide_pie" filename="SVG/NavBar/hide_pie.svg" retainaspect="1" tint="#FFFFFF" />
-		<!-- NavPanel -->
 		<image name="nav_menu" filename="SVG/NavPanel/menu.svg" retainaspect="1" tint="#100E0D" />
 		<image name="nav_wipe" filename="SVG/NavPanel/wipe.svg" retainaspect="1" tint="#100E0D" />
 		<image name="nav_files" filename="SVG/NavPanel/files.svg" retainaspect="1" tint="#100E0D" />
@@ -89,7 +76,6 @@
 		<image name="nav_wipe_d" filename="SVG/NavPanel/wipe_d.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="nav_files_d" filename="SVG/NavPanel/files_d.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="nav_backup_d" filename="SVG/NavPanel/bup.svg" retainaspect="1" tint="#FFFFFF" />
-		<!-- File Manager -->
 		<shape name="fs_bg_big" color="#000000" radius="-1" w="130" h="130" />
 		<image name="folder_icon" filename="SVG/Icons/folder.svg" retainaspect="1" scale="3.25" tint="#FFFFFF" />
 		<image name="folder_icon_small" filename="SVG/Icons/folder.svg" retainaspect="1" scale="3.25" tint="#FFFFFF" />
@@ -113,7 +99,6 @@
 		<image name="block_icon" filename="SVG/Icons/chip.svg" retainaspect="1" scale="3.25" tint="#A142F4" />
 		<image name="link_icon_small" filename="SVG/Icons/link.svg" retainaspect="1" scale="3.25" tint="#FBBC34" />
 		<image name="link_icon" filename="SVG/Icons/link.svg" retainaspect="1" scale="3.25" tint="#FBBC34" />
-		<!-- Action Bar -->
 		<image name="actionbar_back" filename="SVG/ActionBar/back.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="actionbar_cancel" filename="SVG/ActionBar/cancel.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="actionbar_delete" filename="SVG/ActionBar/delete.svg" retainaspect="1" tint="#FFFFFF" />
@@ -130,9 +115,7 @@
 		<image name="actionbar_search" filename="SVG/ActionBar/search.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="actionbar_menu" filename="SVG/ActionBar/menu.svg" retainaspect="1" tint="#FFFFFF" />
 		<image name="actionbar_help" filename="SVG/Icons/help.svg" retainaspect="1" tint="#FFFFFF" scale="3.25" />
-		<!-- Advanced -->
 		<image name="arrow_r" filename="SVG/Dialog/arrow_r.svg" retainaspect="1" tint="#FFFFFF" />
-		<!-- Icons -->
 		<image name="addons" filename="SVG/Icons/addons.svg" retainaspect="1" tint="#FFFFFF" scale="3.25" />
 		<image name="apps_box" filename="SVG/Icons/apps.svg" retainaspect="1" tint="#FFFFFF" scale="3.25" />
 		<image name="mount_list" filename="SVG/Icons/check_list.svg" retainaspect="1" tint="#FFFFFF" scale="3.25" />
@@ -196,7 +179,6 @@
 		<image name="folder_managed" filename="SVG/Icons/folder_managed.svg" retainaspect="1" scale="3.25" tint="#FFFFFF" />
 		<image name="dialpad" filename="SVG/Icons/dialpad.svg" retainaspect="1" scale="3.25" tint="#FFFFFF" />
 		<image name="pattern" filename="SVG/Icons/pattern.svg" retainaspect="1" scale="3.25" tint="#FFFFFF" />
-		<!-- Custom icons -->
 		<image name="fox" filename="SVG/Icons/fox.svg" retainaspect="1" tint="#FFFFFF" scale="3.25" />
 		<image name="kernelsu" filename="SVG/Icons/kernelsu.svg" retainaspect="1" tint="#FFFFFF" scale="2.00" />
 		<image name="android" filename="SVG/Icons/apatch.svg" retainaspect="1" tint="#FFFFFF" scale="2.00" />
@@ -205,8 +187,12 @@
 		<image name="boot_splash" filename="SVG/Icons/boot_splash.svg" retainaspect="1" tint="#FFFFFF" scale="1.00" />
 		<image name="reboot_fastboot" filename="SVG/Icons/reboot_fastboot.svg" retainaspect="1" scale="1.30" tint="#FFFFFF" />
 		<image name="reboot_bootloader" filename="SVG/Icons/reboot_bootloader.svg" retainaspect="1" scale="1.30" tint="#FFFFFF" />
-		<!-- Info -->
 		<image name="icon_info" filename="SVG/Info/icon_info.svg" retainaspect="1" tint="#FFFFFF" />
+		<image name="nav_roms" filename="SVG/NavPanel/roms.svg" retainaspect="1" tint="#100E0D" />
+		<image name="nav_roms_d" filename="SVG/NavPanel/roms.svg" retainaspect="1" tint="#FFFFFF" />
+		<image name="rm_button_1120" filename="SVG/NavPanel/rm_button_1120.svg" tint="#000000" />
+		<image name="rm_button_1200" filename="SVG/NavPanel/rm_button_1200.svg" tint="#000000" />
+		<image name="rm_button_2608" filename="SVG/NavPanel/rm_button_2608.svg" tint="#000000" />
 	</resources>
 	<variables>
 		<variable name="background" value="#000000" />

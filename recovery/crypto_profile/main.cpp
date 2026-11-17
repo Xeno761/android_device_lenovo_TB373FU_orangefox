@@ -184,7 +184,10 @@ bool IdleMetadata(const std::string& root, std::string* error) {
             if (!S_ISDIR(info.st_mode)) return Fail(error, "invalid_metadata_state_directory");
         } else if (errno != ENOENT) return Fail(error, "unreadable_metadata_state_directory");
     }
-    for (const char* marker : {"ota/snapshot-boot", "ota/rollback-indicator", "gsi/dsu/active"}) {
+    // "active" names an installed DSU slot even after it is disabled. Only
+    // "booted" indicates guest mappings; host decryption remains separately
+    // gated on ro.gsid state, physical partition identity and key verification.
+    for (const char* marker : {"ota/snapshot-boot", "ota/rollback-indicator", "gsi/dsu/booted"}) {
         struct stat info{};
         if (!lstat((root + "/" + marker).c_str(), &info))
             return Fail(error, "unsupported_snapshot_or_dsu_state");
