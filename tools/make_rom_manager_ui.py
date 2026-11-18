@@ -229,8 +229,14 @@ def main():
     save(ROOT/'pages/reboot.xml',reboot)
     wipe=E.parse(ROOT/'pages/wipe.xml').getroot()
     fmt=wipe.find("./pages/page[@name='formatdata']")
-    if fmt is not None and not any(t.text and 'secondary ROMs' in t.text for t in fmt.iter('text')):
-        text(fmt,'Format Data also erases ALL secondary ROMs and their private files.',96,1040,'text_body2_fail')
+    if fmt is not None:
+        for item in list(fmt):
+            label=item.find('text')
+            if item.tag=='text' and label is not None and label.text and (
+                'secondary ROMs' in label.text or label.text=='and their private apps and files.'):
+                fmt.remove(item)
+        text(fmt,'Also erases ALL secondary ROMs',1640,464,'text_body2_fail')
+        text(fmt,'and their private apps and files.',1640,524,'text_body2_fail')
     save(ROOT/'pages/wipe.xml',wipe)
 
 

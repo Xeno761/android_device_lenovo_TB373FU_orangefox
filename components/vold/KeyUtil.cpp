@@ -167,7 +167,12 @@ static void rememberDataKey(int fd, const EncryptionPolicy& policy, const KeyBuf
     const std::string description = "orangefox-data:" + keyrefstring(policy.key_raw_ref);
     const key_serial_t id = add_key("fscrypt-provisioning", description.c_str(), payload,
                                     buffer.size(), KEY_SPEC_PROCESS_KEYRING);
-    if (id < 0) PLOG(WARNING) << "Unable to retain a recovery provisioning key";
+    if (id < 0) {
+        // The filesystem key is already installed. Preserve any previously
+        // retained handle so a transient add_key failure cannot break remount.
+        PLOG(WARNING) << "Unable to retain a recovery provisioning key";
+        return;
+    }
     auto existing = data_provisioning_keys.find(policy.key_raw_ref);
     if (existing != data_provisioning_keys.end() && existing->second != id)
         unlinkDataProvisioningKey(existing->second);

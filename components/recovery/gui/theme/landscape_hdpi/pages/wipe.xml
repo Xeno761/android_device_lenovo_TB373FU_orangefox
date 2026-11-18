@@ -151,8 +151,12 @@
 				<action function="page">wipe</action>
 			</action>
 			<text style="text_body2_fail">
-				<placement x="96" y="1040" />
-				<text>Format Data also erases ALL secondary ROMs and their private files.</text>
+				<placement x="1640" y="464" />
+				<text>Also erases ALL secondary ROMs</text>
+			</text>
+			<text style="text_body2_fail">
+				<placement x="1640" y="524" />
+				<text>and their private apps and files.</text>
 			</text>
 		</page>
 		<page name="formatdata_confirm">
