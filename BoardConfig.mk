@@ -122,6 +122,9 @@ TW_PREPARE_DATA_MEDIA_EARLY := true
 
 # Display, Orientation & Touch Alignment
 TW_THEME := landscape_hdpi
+
+# Allow only OrangeFox's native recovery and vold build plugins.
+BUILD_BROKEN_PLUGIN_VALIDATION := soong-libaosprecovery_defaults soong-libguitwrp_defaults soong-libminuitwrp_defaults soong-vold_defaults
 TARGET_SCREEN_WIDTH := 2944
 TARGET_SCREEN_HEIGHT := 1840
 TARGET_SCREEN_DENSITY := 340

@@ -13,6 +13,12 @@ MediaTek MT6897/MT8792, NT36532 touchscreen. Maintainer: **XenoOP**.
 
 ## Features and Fixes
 
+- Recovery ROM Manager for compatible Android DSU guests, separate sized userdata,
+  stock/guest naming and saved-default System reboot.
+- Folder browsing for `.img` files, build/fingerprint inspection and automatic
+  temporary sparse-to-raw conversion for supported super images.
+- Automatic protection of the main user's DSU installer while guest ROMs exist,
+  with saved-state restoration after the last guest is removed.
 - Built-in native 2944x1840 landscape layout with dark default and full-width keyboard.
 - Corrected sidebar/arrow alignment, backup keyboard clearance and maintainer image.
 - Built-in scrolling Credits, Translators and Changelog under About, without external text-file dependencies.
@@ -29,6 +35,12 @@ MediaTek MT6897/MT8792, NT36532 touchscreen. Maintainer: **XenoOP**.
 - Active-ROM crypto profile detection, normal Metadata recovery before inspection, and a no-upgrade key verification gate.
 - Automatic Android timezone selection, power-key wake fixes, and reduced transparent/rounded-texture rendering work.
 - Right-aligned Files sorting without a redundant overflow menu.
+
+MultiROM guests share the device's kernel and retained boot/vendor components.
+Guest images and private userdata live under `/data/gsi`; Format Data erases them.
+Sparse image inspection/import needs extra temporary free space on host data.
+Installer protection supports the recognized ABX package settings for main-ROM
+user 0; rooted guests are not a security boundary against host storage.
 
 ## Build
 
