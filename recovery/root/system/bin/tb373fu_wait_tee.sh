@@ -13,26 +13,33 @@ if [ "$(getprop vendor.recovery.crypto.profile)" != "configured" ]; then
     exit 0
 fi
 
-# Give slow vendor_boot/init combinations up to one minute to initialize the
-# TEE. The verifier separately requires usable KeyMint, Keystore2, Gatekeeper,
-# and authorization services before it exposes encrypted data to recovery.
-i=0
-while [ $i -lt 120 ]; do
-    if [ "$(getprop vendor.soter.teei.init)" = "INIT_OK" ] &&
-       [ "$(getprop init.svc.vendor.keymint-beanpod)" = "running" ]; then
-        break
+# Some vendor stacks finish KeyMint configuration without advancing Soter
+# from INIT_START to INIT_OK. Either signal lets the same verifier run.
+# Keep the original wait budget for slower stacks. If neither property is
+# usable, the bounded Binder and metadata probe still decides the outcome.
+readiness=timeout
+polls=0
+while [ "$polls" -lt 120 ]; do
+    teei=$(getprop vendor.soter.teei.init)
+    if [ "$(getprop init.svc.vendor.keymint-beanpod)" = "running" ]; then
+        if [ "$teei" = "INIT_OK" ]; then
+            readiness=soter
+            break
+        fi
+        if [ "$teei" = "INIT_START" ] &&
+           [ "$(getprop vendor.soter.teei.km.init)" = "config_patch_level_sucess" ]; then
+            readiness=keymint
+            break
+        fi
     fi
     sleep 0.5
-    i=$((i + 1))
+    polls=$((polls + 1))
 done
-# Let KeyMint finish registering with servicemanager.
 sleep 1
-if [ $i -ge 120 ]; then
-    setprop vendor.recovery.crypto.profile blocked
-elif ! /system/bin/tb373fu_crypto_profile --verify > /tmp/tb373fu_crypto_verify.log 2>&1; then
+if ! /system/bin/tb373fu_crypto_profile --verify > /tmp/tb373fu_crypto_verify.log 2>&1; then
     setprop vendor.recovery.crypto.profile blocked
 fi
-msg="tb373fu_wait_tee: profile=$(getprop vendor.recovery.crypto.profile) teei=$(getprop vendor.soter.teei.init) keymint=$(getprop init.svc.vendor.keymint-beanpod) gatekeeper=$(getprop init.svc.vendor.gatekeeper-beanpod) after $i polls"
+msg="tb373fu_wait_tee: readiness=$readiness polls=$polls profile=$(getprop vendor.recovery.crypto.profile) teei=$(getprop vendor.soter.teei.init) keymint=$(getprop init.svc.vendor.keymint-beanpod) gatekeeper=$(getprop init.svc.vendor.gatekeeper-beanpod)"
 echo "$msg" > /dev/kmsg
 {
     echo "$msg"

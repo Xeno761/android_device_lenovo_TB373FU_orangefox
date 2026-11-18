@@ -29,31 +29,27 @@ while true; do
         rm -f /dev/block/usb_otg /dev/block/usb_otg1
     fi
 
-    # Maintain stable recovery-only links for MicroSD card (MSDC1 11240000.mmc)
-    # Handles both mmcblk0 and mmcblk1, partitioned (*p1) and unpartitioned whole-disk.
-    sd_dev=""
-    if test -b /dev/block/mmcblk1; then
-        sd_dev="/dev/block/mmcblk1"
-    elif test -b /dev/block/mmcblk0; then
-        sd_dev="/dev/block/mmcblk0"
-        if ! test -e /dev/block/mmcblk1; then
-            ln -sf /dev/block/mmcblk0 /dev/block/mmcblk1
-        fi
-    fi
-
-    if test -n "$sd_dev"; then
+    # Use the kernel's SD card type. This controller may report removable=0,
+    # and the mmcblk number depends on the kernel's enumeration order.
+    sd_partition=""
+    for sysdev in /sys/class/block/mmcblk*; do
+        test ! -f "$sysdev/partition" || continue
+        test "$(cat "$sysdev/device/type" 2>/dev/null)" = "SD" || continue
+        sd_dev="/dev/block/${sysdev##*/}"
+        test -b "$sd_dev" || continue
+        sd_partition=$sd_dev
         if test -b "${sd_dev}p1"; then
-            ln -sf "${sd_dev}p1" /dev/block/mmcblk1p1
-        else
-            ln -sf "$sd_dev" /dev/block/mmcblk1p1
+            sd_partition="${sd_dev}p1"
         fi
-    else
-        if test -L /dev/block/mmcblk1p1; then
-            rm -f /dev/block/mmcblk1p1
+        break
+    done
+    sd_link=/dev/block/recovery_microsd
+    if test -n "$sd_partition"; then
+        if test "$(readlink "$sd_link")" != "$sd_partition"; then
+            ln -sf "$sd_partition" "$sd_link"
         fi
-        if test -L /dev/block/mmcblk1; then
-            rm -f /dev/block/mmcblk1
-        fi
+    elif test -L "$sd_link"; then
+        rm "$sd_link"
     fi
     sleep 1
 done
