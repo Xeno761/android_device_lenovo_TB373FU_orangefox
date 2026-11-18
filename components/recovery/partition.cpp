@@ -56,6 +56,7 @@
 #ifdef TW_INCLUDE_CRYPTO
 	#include "cryptfs.h"
 	#include "Decrypt.h"
+	extern "C" bool Reprovision_Recovery_Data_Keys();
 #endif
 extern "C" {
 	#include "mtdutils/mtdutils.h"
@@ -1775,6 +1776,14 @@ bool TWPartition::Mount(bool Display_Error) {
 	}
 
 exit:
+#if defined(TW_INCLUDE_CRYPTO) && defined(TW_INCLUDE_FBE)
+	if (Mount_Point == "/data" && Is_FBE && Is_Decrypted &&
+	    !Reprovision_Recovery_Data_Keys()) {
+		LOGERR("Unable to restore /data encryption keys. Reboot recovery to unlock again.\n");
+		UnMount(false);
+		return false;
+	}
+#endif
 	if (Removable)
 		Update_Size(Display_Error);
 
