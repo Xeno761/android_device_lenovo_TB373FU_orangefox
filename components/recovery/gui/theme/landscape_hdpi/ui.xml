@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <recovery>
 	<details>
 		<resolution width="2944" height="1840" resizing="1" />
@@ -36,6 +36,7 @@
 		<xml name="/twres/pages/fox.xml" />
 		<xml name="/sbin/maintainer.xml" default="/twres/pages/dummy.xml" />
 		<xmlfile name="pages/recovery.xml" />
+		<xml name="/twres/pages/roms.xml" />
 	</include>
 	<variables>
 		<variable name="magisk_ver" value="25.2" />

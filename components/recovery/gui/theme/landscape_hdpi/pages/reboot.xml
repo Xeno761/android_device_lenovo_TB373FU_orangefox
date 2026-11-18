@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <recovery>
 	<pages>
 		<page name="reboot">
@@ -9,9 +9,6 @@
 				<action function="key">back</action>
 			</button>
 			<template name="statusbarinfo" />
-			<!--action>
-				<action function="set">bslots_show=%auto_show_btns%</action>
-			</action-->
 			<listbox style="group_list_flat">
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<background color="%power_bg%" />
@@ -101,8 +98,8 @@
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_system" var2="1" />
 				<placement x="1032" y="%pc_y%" />
-				<action function="set">tw_action_param=system</action>
-				<action function="page">rebootcheckoverlay</action>
+				<action function="mount">/metadata</action>
+				<action function="page">rm_default_boot_commit</action>
 			</button>
 			<image>
 				<condition var1="tw_busy" op="!=" var2="1" />

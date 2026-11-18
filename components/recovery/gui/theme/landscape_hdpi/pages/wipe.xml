@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+<?xml version='1.0' encoding='utf-8'?>
 <recovery>
 	<pages>
 		<page name="wipe">
@@ -150,6 +150,10 @@
 				<touch key="back" />
 				<action function="page">wipe</action>
 			</action>
+			<text style="text_body2_fail">
+				<placement x="96" y="1040" />
+				<text>Format Data also erases ALL secondary ROMs and their private files.</text>
+			</text>
 		</page>
 		<page name="formatdata_confirm">
 			<action>
