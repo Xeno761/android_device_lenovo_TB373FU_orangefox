@@ -13,9 +13,13 @@ rename (including a main-ROM display name), default selection and guest deletion
 Reboot → System boots the saved default directly (stock when none is saved).
 Choose a different ROM explicitly from ROM Manager. An invalid guest default
 stops the reboot and reports an error rather than silently selecting another ROM.
-The image picker scans internal storage (bounded depth/count) for raw LP geometry;
-its read-only probe displays partition size, Android build properties and fingerprint.
-Sparse images are not supported by the native importer. Image property probing
+The image picker browses directories and `.img` files; its source-read-only probe
+displays partition size, Android build properties and fingerprint. Sparse Android
+images are converted with recovery's `simg2img` into a private temporary raw image
+after conservative free-space checks. The temporary file is removed after the
+operation succeeds or fails normally. A power loss can leave a temporary file
+under `/data/local/tmp/fox-raw-super-*`; image probing also needs conversion space.
+The original input image is not modified. Image property probing
 currently supports single-extent slot-A system/product/system_ext partitions.
 
 While guest backing directories exist, the manager disables `com.android.dynsystem`
@@ -47,8 +51,9 @@ Add `--output ROM.zip` to create an Android DSU package. This streams partitions
 directly into a stored ZIP64 archive without creating a second extracted image
 set. LP geometry, metadata checksums, table bounds, and extent bounds are checked.
 Only the selected slot's supported read-only partitions are included; source
-userdata and boot-chain images are never imported. Sparse super input must first
-be converted with simg2img. Each partition gets a SHA-256 in dsu-manifest.json.
+userdata and boot-chain images are never imported. These host ZIP tools still
+require raw input (convert with simg2img first); recovery's native importer handles
+sparse conversion automatically. Each partition gets a SHA-256 in dsu-manifest.json.
 The selected size means userdata capacity, in addition to system image storage.
 
 `python tools/dsu_super_tests.py` exercises fragmented/zero extents, ZIP roundtrip,

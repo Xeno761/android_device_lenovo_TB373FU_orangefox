@@ -2,7 +2,7 @@
 <recovery>
 	<variables>
 		<variable name="rm_busy" value="0" />
-		<variable name="rm_source" value="" />
+		<variable name="rm_source" value="__none__" />
 		<variable name="rm_highlight" value="stock" />
 		<variable name="rm_name" value="Secondary ROM" />
 	</variables>
@@ -200,11 +200,10 @@
 				<font resource="Secondary" color="%text%" />
 				<placement x="1640" y="1136" w="1120" h="128" />
 				<text>Install a ROM</text>
-				<action function="set">rm_source=</action>
+				<action function="set">rm_source=__none__</action>
 				<action function="set">rm_image_selected=0</action>
 				<action function="set">rm_name=Secondary ROM</action>
 				<action function="set">property.fox.rm.input_size=32</action>
-				<action function="ftls">/system/bin/fox_rom_manager scan-super</action>
 				<action function="page">rm_choose_image</action>
 			</button>
 			<text style="text_body2_fail">
@@ -323,152 +322,45 @@
 			</action>
 			<action>
 				<touch key="back" />
+				<action function="set">property.fox.rm.error=</action>
 				<action function="page">roms</action>
 			</action>
-			<template name="actionbar_back" />
+			<button style="actionbar">
+				<placement x="%ab_back_x%" y="%ab_y%" placement="4" />
+				<action function="set">property.fox.rm.error=</action>
+				<action function="page">roms</action>
+			</button>
+			<image>
+				<placement x="%ab_back_x%" y="%ab_y%" placement="4" />
+				<image resource="actionbar_back" />
+			</image>
 			<text style="caption_hl">
 				<placement x="96" y="270" />
-				<text>Available images</text>
+				<text>%rm_location%</text>
 			</text>
-			<listbox style="group_list">
-				<placement x="64" y="340" w="1472" h="880" />
-				<data name="rm_image_choice" requireReload="1" />
+			<fileselector style="fileselector_s">
+				<placement x="96" y="340" w="1408" h="1110" />
+				<path name="rm_location" default="/sdcard" />
+				<data name="rm_source" />
+				<selection name="rm_selected_file" />
+				<sort name="tw_gui_sort_order" />
+				<icon folder="folder_icon_small" file="file_icon_small" />
+				<filter folders="1" files="1" extn=".img" />
 				<iconsize w="216" h="96" padding="0" />
 				<font resource="body1" spacing="16" color="%text%" />
 				<padding top="16" bottom="16" />
-				<listitem name="%property.fox.rm.super0%">
-					<condition var1="property.fox.rm.super0_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super0%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super0%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super1%">
-					<condition var1="property.fox.rm.super1_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super1%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super1%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super2%">
-					<condition var1="property.fox.rm.super2_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super2%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super2%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super3%">
-					<condition var1="property.fox.rm.super3_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super3%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super3%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super4%">
-					<condition var1="property.fox.rm.super4_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super4%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super4%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super5%">
-					<condition var1="property.fox.rm.super5_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super5%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super5%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super6%">
-					<condition var1="property.fox.rm.super6_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super6%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super6%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super7%">
-					<condition var1="property.fox.rm.super7_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super7%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super7%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super8%">
-					<condition var1="property.fox.rm.super8_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super8%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super8%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super9%">
-					<condition var1="property.fox.rm.super9_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super9%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super9%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super10%">
-					<condition var1="property.fox.rm.super10_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super10%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super10%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super11%">
-					<condition var1="property.fox.rm.super11_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super11%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super11%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super12%">
-					<condition var1="property.fox.rm.super12_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super12%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super12%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super13%">
-					<condition var1="property.fox.rm.super13_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super13%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super13%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super14%">
-					<condition var1="property.fox.rm.super14_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super14%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super14%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-				<listitem name="%property.fox.rm.super15%">
-					<condition var1="property.fox.rm.super15_present" var2="1" />
-					<icon res="partitions" />
-					<action function="set">rm_source=%property.fox.rm.super15%</action>
-					<action function="set">property.fox.rm.source=%property.fox.rm.super15%</action>
-					<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
-					<action function="set">rm_image_selected=1</action>
-				</listitem>
-			</listbox>
-			<text style="text_body2">
-				<placement x="96" y="400" />
-				<text>No supported raw super images found.</text>
-				<condition var1="property.fox.rm.super_count" var2="0" />
+			</fileselector>
+			<action>
+				<condition var1="rm_source" op="modified" />
+				<condition var1="rm_source" var2="__none__" op="!=" />
+				<action function="set">property.fox.rm.source=</action>
+				<action function="set">property.fox.rm.source=%rm_source%</action>
+				<action function="ftls">/system/bin/fox_rom_manager probe-super</action>
+				<action function="set">rm_image_selected=1</action>
+			</action>
+			<text style="text_body2_fail">
+				<placement x="96" y="1470" />
+				<text>%property.fox.rm.error%</text>
 			</text>
 			<text style="caption_hl">
 				<placement x="1640" y="270" />
@@ -544,8 +436,16 @@
 			</action>
 			<action>
 				<touch key="back" />
-				<action function="page">roms</action>
+				<action function="page">rm_choose_image</action>
 			</action>
+			<button style="actionbar">
+				<placement x="%ab_back_x%" y="%ab_y%" placement="4" />
+				<action function="page">rm_choose_image</action>
+			</button>
+			<image>
+				<placement x="%ab_back_x%" y="%ab_y%" placement="4" />
+				<image resource="actionbar_back" />
+			</image>
 			<text style="text_body2">
 				<placement x="96" y="290" />
 				<text>Image: %rm_source%</text>

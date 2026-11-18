@@ -119,6 +119,43 @@ static int command(const std::vector<std::string>& args, std::string* output = n
     int status = 0; while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
     return WIFEXITED(status) ? WEXITSTATUS(status) : 128;
 }
+struct RawSuper {
+    std::string path, temporary;
+    RawSuper(const std::string& source, uint64_t reserve=0):path(source) {
+        int fd=open(source.c_str(),O_RDONLY|O_CLOEXEC|O_NOFOLLOW);
+        check(fd>=0,"Open selected image");
+        struct stat st{}; uint32_t header[7]{};
+        bool ok=!fstat(fd,&st) && S_ISREG(st.st_mode) && pread(fd,header,sizeof(header),0)==sizeof(header);
+        close(fd); check(ok,"Read image header");
+        if(header[0]!=0xed26ff3a) return;
+        check((header[1]&65535)==1 && (header[2]&65535)>=28 &&
+              (header[2]>>16)>=12 && header[3]>=4 && header[3]<=1048576 &&
+              header[3]%4==0 && header[4]>0,"Invalid sparse image header");
+        uint64_t size=uint64_t(header[3])*header[4];
+        check(size<=1024*GiB,"Sparse image is too large");
+        hostData(); struct statvfs space{};
+        check(!statvfs("/data",&space),"Check sparse conversion space");
+        uint64_t required=size+reserve+(reserve?size:0)+2*GiB;
+        check(uint64_t(space.f_bavail)*space.f_frsize>=required,
+              "Not enough space for temporary raw super and installation");
+        char name[]="/data/local/tmp/fox-raw-super-XXXXXX";
+        fd=mkstemp(name); check(fd>=0,"Create temporary raw image"); close(fd);
+        temporary=name;
+        android::base::SetProperty("fox.rm.progress","Converting sparse super image");
+        int status;
+        try { status=command({"/system/bin/simg2img",source,temporary}); }
+        catch(...) { unlink(temporary.c_str()); temporary.clear(); throw; }
+        struct stat raw{};
+        if(status!=0 || stat(temporary.c_str(),&raw) || uint64_t(raw.st_size)!=size) {
+            unlink(temporary.c_str()); temporary.clear();
+            check(false,"Sparse-to-raw conversion failed");
+        }
+        path=temporary;
+    }
+    ~RawSuper() { if(!temporary.empty()) unlink(temporary.c_str()); }
+    RawSuper(const RawSuper&)=delete;
+    RawSuper& operator=(const RawSuper&)=delete;
+};
 static void writeFile(const std::string& path, const std::string& value, mode_t mode = 0600) {
     check(!symlink(path), "Symlink refused: " + path);
     std::string tmp = path + ".fox-new";
@@ -222,13 +259,14 @@ static void removeSlot(const std::string& slot) {
     sync(); reconcileProtection();
 }
 
-static void install(const std::string& source, const std::string& name, uint64_t userdata) {
+static void install(const std::string& selectedSource, const std::string& name, uint64_t userdata) {
     hostData(); pretty(name); check(userdata >= GiB && userdata <= 512*GiB, "Data size must be 1 to 512 GiB");
+    RawSuper raw(selectedSource,userdata); const auto& source=raw.path;
     int input = open(source.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     check(input >= 0, "Open super image");
     struct stat st{}; check(!fstat(input, &st) && S_ISREG(st.st_mode), "Select a regular super.img file");
     uint32_t magic = 0; check(pread(input, &magic, 4, 0) == 4, "Read image header");
-    check(magic != 0xed26ff3a, "Sparse super requires conversion to raw super.img for this build");
+    check(magic != 0xed26ff3a, "Sparse conversion did not produce a raw image");
     auto sourceMeta = android::fs_mgr::ReadMetadata(source, 0);
     check(bool(sourceMeta) && sourceMeta->block_devices.size() == 1, "Unsupported super metadata");
     struct Part { std::string name; uint64_t size; std::vector<LpMetadataExtent> extents; };
@@ -338,9 +376,11 @@ static void reconcileProtection() {
     } else if(owned) protectMain(false);
 }
 static void probeSuper() {
-    auto source=android::base::GetProperty("fox.rm.source","");
+    auto selectedSource=android::base::GetProperty("fox.rm.source","");
     auto prop=[](const std::string& key,const std::string& value){ android::base::SetProperty("fox.rm.info_"+key,value.substr(0,90)); };
-    for(auto key:{"rom","android","build","patch","fingerprint1","fingerprint2"}) prop(key,"Unknown");
+    android::base::SetProperty("fox.rm.error","");
+    for(auto key:{"rom","android","build","patch","fingerprint1","fingerprint2","size"}) prop(key,"Unknown");
+    RawSuper raw(selectedSource); const auto& source=raw.path;
     auto metadata=android::fs_mgr::ReadMetadata(source,0);
     check(bool(metadata),"Cannot read super metadata");
     uint64_t total=0; size_t count=0;
