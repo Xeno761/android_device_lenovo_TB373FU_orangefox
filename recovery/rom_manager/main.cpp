@@ -30,7 +30,9 @@
 #include <linux/loop.h>
 #include <android-base/file.h>
 #include <android-base/properties.h>
+#include <android-base/unique_fd.h>
 #include <libfiemap/image_manager.h>
+#include <libfiemap/split_fiemap_writer.h>
 #include <liblp/liblp.h>
 #include <openssl/sha.h>
 
@@ -47,6 +49,17 @@ static const std::set<std::string> allowed = {"system", "system_ext", "product",
 static void check(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error(message + (errno ? ": " + std::string(strerror(errno)) : ""));
 }
+struct AlignedBuffer {
+    void* bytes=nullptr; size_t length;
+    explicit AlignedBuffer(size_t size):length(size) {
+        check(posix_memalign(&bytes,4096,size)==0,"Allocate aligned I/O buffer");
+    }
+    ~AlignedBuffer() { free(bytes); }
+    char* data() { return static_cast<char*>(bytes); }
+    size_t size() const { return length; }
+    AlignedBuffer(const AlignedBuffer&)=delete;
+    AlignedBuffer& operator=(const AlignedBuffer&)=delete;
+};
 static std::string text(const std::string& path) {
     std::string out;
     android::base::ReadFileToString(path, &out, false);
@@ -229,7 +242,7 @@ static void select(const std::string& slot, bool once) {
     sync();
 }
 static std::string hashDevice(int fd, uint64_t bytes) {
-    SHA256_CTX sha; SHA256_Init(&sha); std::vector<char> b(4 << 20); uint64_t at = 0;
+    SHA256_CTX sha; SHA256_Init(&sha); AlignedBuffer b(4 << 20); uint64_t at = 0;
     while (at < bytes) {
         size_t n = std::min<uint64_t>(b.size(), bytes-at);
         check(android::base::ReadFullyAtOffset(fd, b.data(), n, at), "Read verification blocks");
@@ -313,15 +326,35 @@ static void install(const std::string& selectedSource, const std::string& name, 
         auto result = images->CreateBackingImage(n+"_gsi", bytes, ro ? IImageManager::CREATE_IMAGE_READONLY : 0, nullptr);
         check(result.is_ok(), "Allocate " + n + ": " + result.string());
     };
+    std::set<std::string> directImports;
     auto mapped = [&](const std::string& n) {
-        std::string device; check(images->MapImageDevice(n+"_gsi", 10s, &device), "Map " + n);
+        std::string device;
+        if (!images->MapImageDevice(n+"_gsi", 10s, &device)) {
+            // A directly mounted plaintext userdata partition cannot also be
+            // claimed by dm-linear. Import through its pinned file instead;
+            // first-stage DSU still uses the original physical extent map.
+            check(android::base::GetProperty("vendor.recovery.crypto.profile", "") == "plaintext", "Map " + n);
+            std::vector<std::string> files;
+            check(android::fiemap::SplitFiemap::GetSplitFileList(data+slot+"/"+n+"_gsi.img", &files)
+                  && files.size()==1, "Plaintext import requires one backing file per image");
+            android::base::unique_fd backing(open(files[0].c_str(),O_RDWR|O_CLOEXEC|O_NOFOLLOW|O_DIRECT));
+            struct stat st{};
+            check(backing>=0 && !fstat(backing.get(),&st) && S_ISREG(st.st_mode), "Open pinned backing file");
+            directImports.insert(n);
+            std::cout << "Using pinned-file direct import for " << n << std::endl;
+            return backing.release();
+        }
         int fd = open(device.c_str(), O_RDWR | O_CLOEXEC); check(fd >= 0, "Open mapped image"); return fd;
     };
+    auto unmapped = [&](const std::string& n) {
+        if (directImports.erase(n)) return true;
+        return images->UnmapImageDevice(n+"_gsi");
+    };
     create("userdata", userdata, false);
-    fd = mapped("userdata"); std::array<char,4096> zero{};
+    fd = mapped("userdata"); alignas(4096) std::array<char,4096> zero{};
     check(android::base::WriteFully(fd, zero.data(), zero.size()) && !fsync(fd), "Initialize private userdata");
-    close(fd); fd=-1; check(images->UnmapImageDevice("userdata_gsi"), "Unmap userdata");
-    std::vector<char> buffer(4 << 20);
+    close(fd); fd=-1; check(unmapped("userdata"), "Unmap userdata");
+    AlignedBuffer buffer(4 << 20);
     for (const auto& p : parts) {
         create(p.name, p.size, true); fd = mapped(p.name); SHA256_CTX sha; SHA256_Init(&sha);
         std::cout << "Importing " << p.name << std::endl;
@@ -340,7 +373,7 @@ static void install(const std::string& selectedSource, const std::string& name, 
         std::ostringstream expected; for (auto c:digest) expected<<std::hex<<std::setfill('0')<<std::setw(2)<<int(c);
         android::base::SetProperty("fox.rm.progress","Verifying "+p.name);
         check(hashDevice(fd,p.size)==expected.str(), "Readback checksum mismatch: "+p.name);
-        close(fd); fd=-1; check(images->UnmapImageDevice(p.name+"_gsi"), "Unmap "+p.name);
+        close(fd); fd=-1; check(unmapped(p.name), "Unmap "+p.name);
         std::cout << p.name << " verified" << std::endl;
     }
     close(input); check(images->ValidateImageMaps(), "Pinned backing files moved");

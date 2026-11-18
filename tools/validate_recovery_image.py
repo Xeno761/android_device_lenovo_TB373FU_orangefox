@@ -160,6 +160,11 @@ def main():
     args = parser.parse_args()
     fragments, dtb = inspect_image(args.image)
     files = read_cpio(fragments[2, "recovery"])
+    for name, (_, content) in files.items():
+        if name.endswith('.sh'):
+            check(b'\r\n' not in content, 'Windows line endings in recovery script: ' + name)
+        if content.startswith(b'#!'):
+            check(b'\r' not in content.split(b'\n', 1)[0], 'Invalid script interpreter: ' + name)
     check("etc" in files and stat.S_ISLNK(files["etc"][0])
           and files["etc"][1] == b"/system/etc", "broken /etc -> /system/etc symlink")
     properties = {}

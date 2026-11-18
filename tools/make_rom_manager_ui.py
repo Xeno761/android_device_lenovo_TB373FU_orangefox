@@ -14,9 +14,6 @@ def node(parent, tag, text=None, **attrs):
 
 
 def action(parent, function, value=''):
-    if function == 'ftls' and value.endswith('gui-install'):
-        node(parent,'action','property.fox.rm.source=',function='set')
-        node(parent,'action','property.fox.rm.source=%rm_source%',function='set')
     return node(parent, 'action', value, function=function)
 
 
@@ -60,7 +57,7 @@ def main():
     for width in (1120,1200,2608):
         (ROOT/f'images/SVG/NavPanel/rm_button_{width}.svg').write_text(f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="128" viewBox="0 0 {width} 128"><path fill="#ffffff" d="M32 0H{width-32}Q{width} 0 {width} 32V96Q{width} 128 {width-32} 128H32Q0 128 0 96V32Q0 0 32 0Z"/></svg>')
     variables = node(root, 'variables')
-    for k, v in [('rm_busy','0'), ('rm_source','__none__'), ('rm_highlight','stock'), ('rm_name','Secondary ROM')]:
+    for k, v in [('rm_busy','0'), ('rm_probe_busy','0'), ('rm_source','__none__'), ('rm_highlight','stock'), ('rm_name','Secondary ROM')]:
         node(variables, 'variable', name=k, value=v)
     pages = node(root, 'pages')
 
@@ -121,6 +118,7 @@ def main():
     image=node(p,'image'); node(image,'placement',x='%ab_back_x%',y='%ab_y%',placement=4); node(image,'image',resource='actionbar_back')
     text(p,'%rm_location%',96,270,'caption_hl')
     selector=node(p,'fileselector',style='fileselector_s')
+    cond(selector,'rm_probe_busy',0)
     node(selector,'placement',x=96,y=340,w=1408,h=1110)
     node(selector,'path',name='rm_location',default='/sdcard')
     node(selector,'data',name='rm_source')
@@ -132,20 +130,34 @@ def main():
     node(selector,'font',resource='body1',spacing=16,color='%text%')
     node(selector,'padding',top=16,bottom=16)
     a=node(p,'action'); node(a,'condition',var1='rm_source',op='modified'); cond(a,'rm_source','__none__','!=')
+    action(a,'set','rm_probe_busy=1')
+    action(a,'set','rm_image_selected=0')
     action(a,'set','property.fox.rm.source=')
     action(a,'set','property.fox.rm.source=%rm_source%')
-    action(a,'ftls','/system/bin/fox_rom_manager probe-super')
-    action(a,'set','rm_image_selected=1')
+    action(a,'page','rm_probe_work')
     t=text(p,'%property.fox.rm.error%',96,1470,'text_body2_fail')
     text(p,'Image details',1640,270,'caption_hl')
     t=text(p,'Select an image from the list.',1640,350,'text_body2'); cond(t,'rm_image_selected',0)
-    t=text(p,'%rm_source%',1640,350,'text_body2'); cond(t,'rm_image_selected',1)
+    t=text(p,'%property.fox.rm.source%',1640,350,'text_body2'); cond(t,'rm_image_selected',1)
     for i,(label,key) in enumerate([('Build display','rom'),('Android','android'),('Build ID','build'),('Security patch','patch'),('Contents','size')]):
         t=text(p,f'{label}: %property.fox.rm.info_{key}%',1640,450+i*100,'text_body2'); cond(t,'rm_image_selected',1)
     t=text(p,'Fingerprint',1640,950,'caption_hl'); cond(t,'rm_image_selected',1)
     for i in range(2):
         t=text(p,f'%property.fox.rm.info_fingerprint{i+1}%',1640,1010+i*65,'text_body2'); cond(t,'rm_image_selected',1)
     button(p,'Continue',1640,1190,actions=[('page','rm_install_options')],condition=('rm_image_selected',1))
+
+    p=page('rm_probe_work','Checking system image',False)
+    p.remove(p.find('action'))
+    text(p,'Reading image, please wait...',240,340,'text_ab_title')
+    text(p,'Large sparse images can take a few minutes.',240,460)
+    text(p,'Image details will appear automatically when ready.',240,550)
+    text(p,'%property.fox.rm.source%',240,700,'text_body2')
+    a=node(p,'action')
+    action(a,'sleep','200000')
+    action(a,'ftls','/system/bin/fox_rom_manager probe-super')
+    action(a,'set','rm_image_selected=1')
+    action(a,'set','rm_probe_busy=0')
+    action(a,'page','rm_choose_image')
 
     p=page('rm_install_options','Install secondary ROM')
     back=p.find("action[touch]")
@@ -154,7 +166,7 @@ def main():
     node(b,'placement',x='%ab_back_x%',y='%ab_y%',placement=4)
     action(b,'page','rm_choose_image')
     image=node(p,'image'); node(image,'placement',x='%ab_back_x%',y='%ab_y%',placement=4); node(image,'image',resource='actionbar_back')
-    text(p,'Image: %rm_source%',96,290,'text_body2')
+    text(p,'Image: %property.fox.rm.source%',96,290,'text_body2')
     text(p,'Name: %rm_name%',96,410)
     text(p,'Private data: %property.fox.rm.input_size% GiB',96,510)
     text(p,'System images use additional space. Stock stays installed.',96,610,'text_body2')

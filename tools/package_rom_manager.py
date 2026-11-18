@@ -53,6 +53,9 @@ if args.base:
     needle=b'/system/bin/tb373fu_crypto_profile --prepare'
     if init.count(needle)!=1: raise ValueError('Unrecognized crypto startup')
     payload['init.recovery.microtrust.rc']=init.replace(needle,b'/system/bin/sh /system/bin/tb373fu_prepare_multiboot.sh')
+for name, body in payload.items():
+    if name.endswith(('.sh', '.rc', '.flags')):
+        payload[name] = body.replace(b'\r\n', b'\n')
 payload_hashes = {name: hashlib.sha256(body).hexdigest() for name, body in payload.items()}
 result = bytearray()
 seen = set()

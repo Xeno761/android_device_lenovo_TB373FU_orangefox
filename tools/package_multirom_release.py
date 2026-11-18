@@ -45,7 +45,9 @@ with zipfile.ZipFile(kit,'x',compression=zipfile.ZIP_DEFLATED) as z:
     z.writestr('recovery.cpio.lz4',recovery)
     z.write(args.notes,'RELEASE-NOTES.md')
     for name in ['repack_recovery.py','repack_recovery.sh','repack_recovery.ps1','repack_current_vendor_boot.py','validate_recovery_image.py','validate_ramdisk_stream.py']:
-        z.write(tools/name,name)
+        body=(tools/name).read_bytes()
+        if name.endswith('.sh'): body=body.replace(b'\r\n',b'\n')
+        z.writestr(name,body)
 with zipfile.ZipFile(kit) as z: assert z.testzip() is None
 checks=root/'MultiROM-SHA256SUMS.txt'
 checks.write_text(''.join(hashlib.sha256(p.read_bytes()).hexdigest()+'  '+p.name+'\n' for p in [output,kit]),encoding='ascii')
