@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      vendor_boot_base_url:
+        description: "Optional URL to approved TB373FU vendor_boot.img base (repacks flashable .img + .zip)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -56,7 +61,7 @@ jobs:
             git git-lfs gnupg gperf imagemagick lib32ncurses5-dev lib32readline-dev \
             lib32z1-dev libelf-dev liblz4-tool libncurses5 libncurses5-dev \
             libsdl1.2-dev libssl-dev libxml2 libxml2-utils lzop pngcrush rsync \
-            schedtool squashfs-tools xsltproc zip zlib1g-dev libzstd-dev python3 \
+            schedtool squashfs-tools xsltproc zip zlib1g-dev libzstd-dev zstd python3 \
             python-is-python3 jq aria2
           curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo | sudo tee /usr/local/bin/repo >/dev/null
           sudo chmod +x /usr/local/bin/repo
@@ -116,19 +121,68 @@ jobs:
           path: /home/runner/fox_14.1/out/.ccache
           key: ofox-ccache-${{ inputs.branch }}-${{ hashFiles('device_tree/BoardConfig.mk', 'device_tree/device.mk') }}-${{ github.run_number }}
 
-      - name: Stage artifacts
+      - name: Package repack kit, flashable vendor_boot.img, and recovery ZIP
         if: ${{ success() }}
+        env:
+          BASE_URL_INPUT: ${{ inputs.vendor_boot_base_url }}
+          BASE_URL_SECRET: ${{ secrets.VENDOR_BOOT_BASE_URL }}
         run: |
           set -euo pipefail
-          mkdir -p "$GITHUB_WORKSPACE/artifacts"
+          SHORT_SHA="${GITHUB_SHA::7}"
           prod="$FOX_SOURCE_ROOT/out/target/product/TB373FU"
-          for f in vendor_boot.img recovery.img ramdisk-recovery.img; do
-            [ -f "$prod/$f" ] && cp -p "$prod/$f" "$GITHUB_WORKSPACE/artifacts/"
-          done
-          [ -f "$prod/system/bin/tb373fu_crypto_profile" ] && cp -p "$prod/system/bin/tb373fu_crypto_profile" "$GITHUB_WORKSPACE/artifacts/"
-          [ -f "$prod/system/lib64/libminuitwrp.so" ] && cp -p "$prod/system/lib64/libminuitwrp.so" "$GITHUB_WORKSPACE/artifacts/"
-          (cd "$GITHUB_WORKSPACE/artifacts" && sha256sum * > SHA256SUMS)
-          ls -lh "$GITHUB_WORKSPACE/artifacts"
+          art="$GITHUB_WORKSPACE/artifacts"
+          kit="$GITHUB_WORKSPACE/repack-kit"
+          mkdir -p "$art" "$kit"
+
+          BASE_URL="${BASE_URL_INPUT:-$BASE_URL_SECRET}"
+          REPACK_ARGS=(
+            --ci-image "$prod/vendor_boot.img"
+            --crypto-bin "$prod/system/bin/tb373fu_crypto_profile"
+            --minui-bin "$prod/system/lib64/libminuitwrp.so"
+            --out-zst "$kit/recovery.cpio.zst"
+          )
+
+          if [ -n "$BASE_URL" ]; then
+            echo "Downloading approved vendor_boot base..."
+            curl -fsSL "$BASE_URL" -o "$GITHUB_WORKSPACE/base_vendor_boot.img"
+            REPACK_ARGS+=(
+              --base "$GITHUB_WORKSPACE/base_vendor_boot.img"
+              --out-image "$art/OrangeFox-TB373FU-${SHORT_SHA}-vendor_boot.img"
+            )
+          fi
+
+          # Never upload raw AOSP out/target/product/TB373FU/vendor_boot.img!
+          python3 "$GITHUB_WORKSPACE/device_tree/tools/repack_ci_recovery.py" "${REPACK_ARGS[@]}"
+
+          if [ -f "$art/OrangeFox-TB373FU-${SHORT_SHA}-vendor_boot.img" ]; then
+            python3 "$GITHUB_WORKSPACE/device_tree/tools/make_flashable_zip.py" \
+              --image "$art/OrangeFox-TB373FU-${SHORT_SHA}-vendor_boot.img" \
+              --output "$art/OrangeFox-TB373FU-${SHORT_SHA}-Recovery.zip" \
+              --version "R12.0_3 (${SHORT_SHA})"
+          else
+            echo "No VENDOR_BOOT_BASE_URL provided; uploading repack kit only (no unsafe raw vendor_boot.img)."
+          fi
+
+          # Always build the complete repack kit
+          cp -p "$prod/system/bin/tb373fu_crypto_profile" "$kit/"
+          cp -p "$prod/system/lib64/libminuitwrp.so" "$kit/"
+          cp -p "$GITHUB_WORKSPACE/device_tree/tools/"{repack_ci_recovery.py,repack_current_vendor_boot.py,validate_recovery_image.py,validate_ramdisk_stream.py,make_flashable_zip.py} "$kit/"
+          cp -p "$GITHUB_WORKSPACE/device_tree/recovery/bootchain.conf" "$kit/"
+          cat > "$kit/README.txt" <<'TXT'
+          OrangeFox TB373FU Repack Kit
+          ============================
+          Never flash raw AOSP vendor_boot.img on TB373FU.
+          Use recovery.cpio.zst (4 zero bytes + Zstd-19) to replace ONLY frag[1]
+          ("recovery") in your working vendor_boot.img while preserving frag[0]
+          (platform/drivers), DTB, bootconfig, and AVB0 footer.
+
+          Build a flashable ZIP from a repacked image:
+            python3 make_flashable_zip.py --image repacked.img --output OrangeFox-TB373FU.zip
+          TXT
+          (cd "$kit" && sha256sum * > SHA256SUMS)
+          tar -C "$kit" -czf "$art/OrangeFox-TB373FU-${SHORT_SHA}-repack-kit.tar.gz" .
+          (cd "$art" && sha256sum * > SHA256SUMS)
+          ls -lh "$art"
 
       - name: Upload OrangeFox artifacts
         if: ${{ success() }}

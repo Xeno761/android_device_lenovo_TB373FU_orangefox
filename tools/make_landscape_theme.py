@@ -240,8 +240,10 @@ def reflow_pages(trees):
     initialize_navbar_page(pages["ext_custom_nav_no_switch"], False)
 
     reboot = pages["reboot"]
-    power_width = (CONTENT_W - 2 * POWER_GAP) // 3
-    power_lefts = (MARGIN, (PANEL_W - power_width) // 2, PANEL_W - MARGIN - power_width)
+    card_inset = 45
+    power_span = CONTENT_W - 2 * card_inset
+    power_width = (power_span - 2 * POWER_GAP) // 3
+    power_lefts = (MARGIN + card_inset, (PANEL_W - power_width) // 2, PANEL_W - MARGIN - card_inset - power_width)
     power_conditions = ("tw_reboot_poweroff", "tw_reboot_system", "tw_reboot_recovery")
     cards = reboot.findall("button[@style='power_card']")
     if len(cards) != 3:
@@ -260,7 +262,7 @@ def reflow_pages(trees):
     place(reboot_lists[0], x=MARGIN, w=CONTENT_W, h="%bl_h3%")
     place(reboot_lists[1], x=MARGIN, w=CONTENT_W, y="%row5_1_y%", h="%bl_h2%")
     slot_caption = reboot.find("text[@style='caption']")
-    place(slot_caption, x=MARGIN + 12, y="%row4_3a_y%")
+    place(slot_caption, x=MARGIN + card_inset + 12, y="%row4_3a_y%")
     for partitionlist in pages["mount"].findall("partitionlist"):
         place(partitionlist, x=MARGIN, w=CONTENT_W)
 
@@ -565,7 +567,7 @@ def build_landscape_files(source):
     images = trees["resources/images.xml"]
     shapes = {shape.get("name"): shape for shape in images.iter("shape")}
     shape_widths = {
-        "power_card": str((CONTENT_W - 2 * POWER_GAP) // 3),
+        "power_card": str((CONTENT_W - 2 * 45 - 2 * POWER_GAP) // 3),
         "search_bar_bg": str(CONTENT_W),
         "main_switch_card_active": str(PANEL_W - 80),
         "main_switch_card_not_active": str(PANEL_W - 80),

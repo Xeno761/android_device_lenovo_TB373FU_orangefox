@@ -2,6 +2,7 @@
 # Plaintext userdata is already verified and does not require TEE startup.
 if [ "$(getprop vendor.recovery.crypto.profile)" = "plaintext" ]; then
     echo "Plaintext userdata detected; KeyMint verification skipped" > /tmp/tb373fu_tee.log
+    stop keystore2
     setprop ctl.start recovery
     exit 0
 fi
@@ -9,6 +10,7 @@ fi
 if [ "$(getprop vendor.recovery.crypto.profile)" != "configured" ]; then
     setprop vendor.recovery.crypto.profile blocked
     echo "ROM crypto profile unavailable; leaving data encrypted" > /tmp/tb373fu_tee.log
+    stop keystore2
     setprop ctl.start recovery
     exit 0
 fi
