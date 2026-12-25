@@ -568,6 +568,13 @@ namespace keystore {
 	}
 
 	bool copySqliteDb() {
+		char crypto_profile[PROPERTY_VALUE_MAX] = {};
+		property_get("vendor.recovery.crypto.profile", crypto_profile, "");
+		if (strcmp(crypto_profile, "plaintext") == 0 ||
+		    strcmp(crypto_profile, "blocked") == 0) {
+			printf("Skipping Keystore2 database staging (crypto profile=%s)\n", crypto_profile);
+			return false;
+		}
 		const std::string current = "/tmp/misc/keystore";
 		const std::string stage = "/tmp/misc/keystore.stage";
 		const std::string previous = "/tmp/misc/keystore.previous";
