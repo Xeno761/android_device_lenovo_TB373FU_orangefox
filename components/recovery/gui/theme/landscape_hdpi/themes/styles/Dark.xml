@@ -188,8 +188,6 @@
 		<image name="reboot_fastboot" filename="SVG/Icons/reboot_fastboot.svg" retainaspect="1" scale="1.30" tint="#ffe2bd" />
 		<image name="reboot_bootloader" filename="SVG/Icons/reboot_bootloader.svg" retainaspect="1" scale="1.30" tint="#ffe2bd" />
 		<image name="icon_info" filename="SVG/Info/icon_info.svg" retainaspect="1" tint="#ffe2bd" />
-		<image name="nav_roms" filename="SVG/NavPanel/roms.svg" retainaspect="1" tint="#100E0D" />
-		<image name="nav_roms_d" filename="SVG/NavPanel/roms.svg" retainaspect="1" tint="#ffe2bd" />
 		<image name="rm_button_1120" filename="SVG/NavPanel/rm_button_1120.svg" tint="#1f1811" />
 		<image name="rm_button_1200" filename="SVG/NavPanel/rm_button_1200.svg" tint="#1f1811" />
 		<image name="rm_button_2608" filename="SVG/NavPanel/rm_button_2608.svg" tint="#1f1811" />

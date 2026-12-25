@@ -216,31 +216,6 @@
 			<template name="navbar_home" />
 			<template name="navbar_console" />
 			<template name="navbar_back_classic" />
-			<image>
-				<condition var1="nav_panel_id" var2="4" />
-				<placement x="1376" y="%np_pill_y%" />
-				<image resource="nav_pill" />
-			</image>
-			<image>
-				<condition var1="nav_panel_id" var2="4" />
-				<placement x="1472" y="%nav_icon_y%" placement="4" />
-				<image resource="nav_roms" />
-			</image>
-			<image>
-				<condition var1="nav_panel_id" var2="4" op="!=" />
-				<placement x="1472" y="%nav_icon_y%" placement="4" />
-				<image resource="nav_roms_d" />
-			</image>
-			<text style="nav_panel">
-				<placement x="1472" y="%nav_text_y%" placement="4" />
-				<text>ROMs</text>
-			</text>
-			<button style="nav_panel_btn" rommanager="1">
-				<placement x="1472" y="%nav_item_y%" placement="4" />
-				<action function="mount">/metadata</action>
-				<action function="ftls">/system/bin/fox_rom_manager scan</action>
-				<action function="page">roms</action>
-			</button>
 		</template>
 		<template name="body">
 			<background color="%background%" />

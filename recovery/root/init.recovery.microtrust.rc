@@ -24,9 +24,8 @@ on fs
 
     mkdir /mnt/vendor/persist 0771 system system
 
-    # The helper starts only these bundled services after readonly ROM/profile
-    # validation, temporary-map cleanup and a complete property update.
-    exec u:r:recovery:s0 root root -- /system/bin/sh /system/bin/tb373fu_prepare_multiboot.sh
+    # Resolve the active ROM crypto profile before starting KeyMint/Gatekeeper.
+    exec u:r:recovery:s0 root root -- /system/bin/tb373fu_crypto_profile --prepare
 
 # Keep UI decryption gated until the original metadata record has passed a
 # bounded direct KeyMint check that never calls upgradeKey.
