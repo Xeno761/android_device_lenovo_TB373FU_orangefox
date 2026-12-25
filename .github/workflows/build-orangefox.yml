@@ -8,6 +8,11 @@ on:
         required: false
         default: "14.1"
         type: string
+      clean_ccache:
+        description: "Start with empty ccache"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: read
@@ -18,12 +23,14 @@ concurrency:
 
 env:
   FOX_SOURCE_ROOT: /home/runner/fox_14.1
+  CCACHE_DIR: /home/runner/.ccache
+  CCACHE_MAXSIZE: 10G
   DEBIAN_FRONTEND: noninteractive
 
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 120
+    timeout-minutes: 150
     steps:
       - name: Maximize free disk space
         run: |
@@ -32,7 +39,16 @@ jobs:
           sudo docker image prune --all --force || true
           df -h
 
-      - name: Install build dependencies
+      - name: Setup 12G swap
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 12G /swapfile || sudo dd if=/dev/zero of=/swapfile bs=1M count=12288 status=none
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+
+      - name: Install OrangeFox build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -52,30 +68,56 @@ jobs:
         with:
           path: device_tree
 
-      - name: Sync OrangeFox 14.1 source tree (shallow)
+      - name: Restore ccache
+        if: ${{ !inputs.clean_ccache }}
+        uses: actions/cache/restore@v4
+        with:
+          path: /home/runner/.ccache
+          key: ofox-ccache-${{ inputs.branch }}-${{ hashFiles('device_tree/BoardConfig.mk', 'device_tree/device.mk') }}-${{ github.run_number }}
+          restore-keys: |
+            ofox-ccache-${{ inputs.branch }}-${{ hashFiles('device_tree/BoardConfig.mk', 'device_tree/device.mk') }}-
+            ofox-ccache-${{ inputs.branch }}-
+
+      - name: Prepare ccache
+        run: |
+          mkdir -p "$CCACHE_DIR"
+          ccache -M "$CCACHE_MAXSIZE"
+          ccache --set-config=compression=true
+          ccache -z
+
+      - name: Sync OrangeFox source tree (official sync script)
         run: |
           set -euo pipefail
           mkdir -p "$FOX_SOURCE_ROOT"
           git clone --depth=1 https://gitlab.com/OrangeFox/sync.git /tmp/fox_sync
           cd /tmp/fox_sync
-          ./orangefox_sync.sh --branch "${{ inputs.branch }}" --path "$FOX_SOURCE_ROOT" --depth 1 || {
-            cd "$FOX_SOURCE_ROOT"
-            repo sync -c --no-clone-bundle --no-tags --optimized-fetch -j"$(nproc)"
-          }
+          ./orangefox_sync.sh --branch "${{ inputs.branch }}" --path "$FOX_SOURCE_ROOT"
           df -h
 
       - name: Apply overlays and build vendorbootimage
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/device_tree"
+          USE_CCACHE=1 \
+          CCACHE_EXEC=/usr/bin/ccache \
+          CCACHE_DIR="$CCACHE_DIR" \
           FOX_SOURCE_ROOT="$FOX_SOURCE_ROOT" \
           FOX_SKIP_REVISION_CHECK=1 \
           FOX_SKIP_REPACK=1 \
           FOX_BUILD_JOBS="$(nproc)" \
           RECOVERY_OUTPUT="$GITHUB_WORKSPACE/out/OrangeFox-TB373FU.img" \
           bash ./build_fox.sh
+          ccache -s
+
+      - name: Save ccache
+        if: ${{ always() }}
+        uses: actions/cache/save@v4
+        with:
+          path: /home/runner/.ccache
+          key: ofox-ccache-${{ inputs.branch }}-${{ hashFiles('device_tree/BoardConfig.mk', 'device_tree/device.mk') }}-${{ github.run_number }}
 
       - name: Stage artifacts
+        if: ${{ success() }}
         run: |
           set -euo pipefail
           mkdir -p "$GITHUB_WORKSPACE/artifacts"
@@ -89,6 +131,7 @@ jobs:
           ls -lh "$GITHUB_WORKSPACE/artifacts"
 
       - name: Upload OrangeFox artifacts
+        if: ${{ success() }}
         uses: actions/upload-artifact@v4
         with:
           name: orangefox-tb373fu-${{ github.sha }}
