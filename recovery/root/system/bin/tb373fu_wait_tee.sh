@@ -19,23 +19,24 @@ fi
 # usable, the bounded Binder and metadata probe still decides the outcome.
 readiness=timeout
 polls=0
-while [ "$polls" -lt 120 ]; do
+while [ "$polls" -lt 100 ]; do
     teei=$(getprop vendor.soter.teei.init)
+    km=$(getprop vendor.soter.teei.km.init)
     if [ "$(getprop init.svc.vendor.keymint-beanpod)" = "running" ]; then
         if [ "$teei" = "INIT_OK" ]; then
             readiness=soter
             break
         fi
         if [ "$teei" = "INIT_START" ] &&
-           [ "$(getprop vendor.soter.teei.km.init)" = "config_patch_level_sucess" ]; then
+           { [ "$km" = "config_patch_level_sucess" ] || [ "$km" = "config_patch_level_success" ]; }; then
             readiness=keymint
             break
         fi
     fi
-    sleep 0.5
+    sleep 0.2
     polls=$((polls + 1))
 done
-sleep 1
+sleep 0.2
 if ! /system/bin/tb373fu_crypto_profile --verify > /tmp/tb373fu_crypto_verify.log 2>&1; then
     setprop vendor.recovery.crypto.profile blocked
 fi

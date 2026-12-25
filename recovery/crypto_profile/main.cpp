@@ -781,11 +781,22 @@ bool Discover(Context* context, Profile* profile, std::string* error) {
         if (!mounted) continue;
         Properties extra;
         if (!LoadProperties(root, false, &extra, error, false)) return false;
+        const bool is_oplus_overlay = (strcmp(name, "my_manifest") == 0 ||
+                                       strcmp(name, "my_product") == 0);
         for (const auto& key : {"ro.build.version.release", "ro.build.version.security_patch"}) {
             const auto found = extra.find(key);
-            if (found != extra.end() && found->second !=
-                (std::string(key) == "ro.build.version.release" ? profile->release : profile->system_patch))
-                return Fail(error, "conflicting_cross_partition_crypto_property");
+            if (found == extra.end()) continue;
+            const std::string& base = (std::string(key) == "ro.build.version.release")
+                                      ? profile->release : profile->system_patch;
+            if (found->second == base) continue;
+            if (is_oplus_overlay) {
+                system[key] = found->second;
+                fprintf(stderr, "crypto_profile: applying %s override %s=%s (was %s)\n",
+                        name, key, found->second.c_str(), base.c_str());
+            } else {
+                fprintf(stderr, "crypto_profile: ignoring %s %s=%s mismatch (system=%s)\n",
+                        name, key, found->second.c_str(), base.c_str());
+            }
         }
         const auto vendor_patch = extra.find("ro.vendor.build.security_patch");
         if (strcmp(name, "vendor") != 0 && vendor_patch != extra.end()) {
@@ -810,7 +821,7 @@ bool Discover(Context* context, Profile* profile, std::string* error) {
                                  is_oplus_fingerprint(system_fingerprint->second);
     if (build_fingerprint != system.end() && system_fingerprint != system.end() &&
         build_is_oplus != system_is_oplus)
-        return Fail(error, "conflicting_rom_fingerprint_identity");
+        fprintf(stderr, "crypto_profile: mixed Oplus/base fingerprint (port build), continuing\n");
     const bool oplus_fingerprint = build_is_oplus || system_is_oplus;
     if (vendor_patch_override.empty() &&
         (oplus_fingerprint || system.find("recovery.internal.oplus_import") != system.end() ||
