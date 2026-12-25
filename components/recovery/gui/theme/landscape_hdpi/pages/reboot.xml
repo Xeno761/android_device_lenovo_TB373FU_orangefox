@@ -14,7 +14,7 @@
 				<background color="%power_bg%" />
 				<highlight color="%power_hl%" />
 				<font resource="Secondary" spacing="%fileselector_spacing%" color="%text%" />
-				<placement x="48" y="%row1_3a_y%" w="2848" h="%bl_h3%" />
+				<placement x="24" y="%row1_3a_y%" w="2896" h="%bl_h3%" />
 				<listitem name="{@rb_bootloader_btn}">
 					<condition var1="tw_reboot_bootloader" var2="1" />
 					<icon res="reboot_bootloader" />
@@ -51,7 +51,7 @@
 				<background color="%power_bg%" />
 				<highlight color="%power_hl%" />
 				<font resource="Secondary" spacing="%fileselector_spacing%" color="%text%" />
-				<placement x="48" y="%row5_1_y%" w="2848" h="%bl_h2%" />
+				<placement x="24" y="%row5_1_y%" w="2896" h="%bl_h2%" />
 				<listitem name="{@slot_switch_a}">
 					<condition var1="tw_active_slot" var2="B" />
 					<icon res="alpha-a-box-outline" />
@@ -98,8 +98,8 @@
 				<condition var1="tw_busy" op="!=" var2="1" />
 				<condition var1="tw_reboot_system" var2="1" />
 				<placement x="1032" y="%pc_y%" />
-				<action function="mount">/metadata</action>
-				<action function="page">rm_default_boot_commit</action>
+				<action function="set">tw_action_param=system</action>
+				<action function="page">rebootcheckoverlay</action>
 			</button>
 			<image>
 				<condition var1="tw_busy" op="!=" var2="1" />

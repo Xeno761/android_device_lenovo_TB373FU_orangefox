@@ -19,7 +19,7 @@ fi
 # usable, the bounded Binder and metadata probe still decides the outcome.
 readiness=timeout
 polls=0
-while [ "$polls" -lt 100 ]; do
+while [ "$polls" -lt 150 ]; do
     teei=$(getprop vendor.soter.teei.init)
     km=$(getprop vendor.soter.teei.km.init)
     if [ "$(getprop init.svc.vendor.keymint-beanpod)" = "running" ]; then

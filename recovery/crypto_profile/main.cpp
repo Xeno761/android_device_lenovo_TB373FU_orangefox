@@ -791,6 +791,9 @@ bool Discover(Context* context, Profile* profile, std::string* error) {
             if (found->second == base) continue;
             if (is_oplus_overlay) {
                 system[key] = found->second;
+                const std::string sys_key = std::string("ro.system.") + (key + 3);
+                if (system.find(sys_key) != system.end())
+                    system[sys_key] = found->second;
                 fprintf(stderr, "crypto_profile: applying %s override %s=%s (was %s)\n",
                         name, key, found->second.c_str(), base.c_str());
             } else {
