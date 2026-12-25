@@ -23,7 +23,7 @@ concurrency:
 
 env:
   FOX_SOURCE_ROOT: /home/runner/fox_14.1
-  CCACHE_DIR: /home/runner/.ccache
+  CCACHE_DIR: /home/runner/fox_14.1/out/.ccache
   CCACHE_MAXSIZE: 10G
   DEBIAN_FRONTEND: noninteractive
 
@@ -72,7 +72,7 @@ jobs:
         if: ${{ !inputs.clean_ccache }}
         uses: actions/cache/restore@v4
         with:
-          path: /home/runner/.ccache
+          path: /home/runner/fox_14.1/out/.ccache
           key: ofox-ccache-${{ inputs.branch }}-${{ hashFiles('device_tree/BoardConfig.mk', 'device_tree/device.mk') }}-${{ github.run_number }}
           restore-keys: |
             ofox-ccache-${{ inputs.branch }}-${{ hashFiles('device_tree/BoardConfig.mk', 'device_tree/device.mk') }}-
@@ -113,7 +113,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/cache/save@v4
         with:
-          path: /home/runner/.ccache
+          path: /home/runner/fox_14.1/out/.ccache
           key: ofox-ccache-${{ inputs.branch }}-${{ hashFiles('device_tree/BoardConfig.mk', 'device_tree/device.mk') }}-${{ github.run_number }}
 
       - name: Stage artifacts
