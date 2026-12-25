@@ -1,84 +1,93 @@
-# OrangeFox Recovery — Lenovo Idea Tab Pro (TB373FU)
+<p align="center">
+  <img src="https://image.ibb.co/cTMWux/logo.jpg" alt="OrangeFox Recovery" width="420"/>
+</p>
 
-Unofficial OrangeFox Recovery (`fox_14.1` / R12.0_3) for the **Lenovo Idea Tab Pro 12.7 / Xiaoxin Pad Pro 12.7 2025** (`TB373FU` / `TB375FC`, MediaTek MT6897 / MT8792). Maintainer: **XenoOP**.
+<h1 align="center">OrangeFox Recovery — Lenovo Idea Tab Pro (TB373FU / TB375FC)</h1>
 
----
-
-## Downloads (Which file to flash?)
-
-Every release provides two variants built from the **same latest stock `vendor_boot.img` base** (223/223 stock `6.1.138-android14-11-gfdf3de8ccf1b` modules, including `afw.ko`), with only the `recovery` ramdisk fragment replaced:
-
-| Variant | Files | Use when |
-| :--- | :--- | :--- |
-| **Standard** | `*-vendor_boot.img` / `*-Recovery.zip` | **Recommended for most users.** Keeps stock `fstab` encryption flags — works with encrypted ROMs, already-decrypted ROMs, and stock `6.1.138` `boot.img`. |
-| **NoEncrypt** | `*-vendor_boot-NoEncrypt.img` / `*-Recovery-NoEncrypt.zip` | Strips `fileencryption=`, `keydirectory=`, `inlinecrypt`, and `encryptable=userdata` from `first_stage_ramdisk/fstab.mt6897` and `fstab.mt8792` so `vendor_boot` cannot trigger encryption on Format Data. **Decrypted setups only** (will fail to boot Android if `/data` is currently encrypted). |
-
-- Use the **`-Recovery.zip`** to update directly from an existing OrangeFox/TWRP recovery (verifies device codename, detects active A/B slot, checks `VNDRBOOT` v4 + `frag[0]` driver integrity, and verifies SHA-256 before writing).
-- Use the **`-vendor_boot.img`** for direct `fastboot` flashing.
+<p align="center">
+  Unofficial OrangeFox <b>R12.0_3</b> (<code>fox_14.1</code>) with a <b>native horizontal (landscape) UI</b> for the<br/>
+  <b>Lenovo Idea Tab Pro 12.7</b> (Global <code>TB373FU</code>) &amp; <b>Xiaoxin Pad Pro 12.7 2025</b> (CN <code>TB375FC</code>).<br/>
+  Dimensity 8300 (MT6897) · Maintainer: <b>XenoOP</b>
+</p>
 
 ---
 
-## Key Features & Fixes
+## Working
 
-- **Stock-compatible `vendor_boot` base:** Preserves all 223 stock `6.1.138` platform/driver modules, DTB, and valid unsigned `AVB0` footer so both stock kernel and custom kernels (e.g. Aphelion) remain compatible.
-- **Native 2944×1840 landscape UI @ 120 Hz:** Dark theme, aligned Reboot menu cards, clean About page (MultiROM, `More...`, and `about_credits`/Changelog removed).
-- **Adaptive FBEv2 & Plaintext decryption:** Detects ColorOS `my_manifest`/`my_product` overrides, syncs `ro.system.build.version.*`, speeds up Beanpod TEE readiness checks (`0.2s` polling), and stops `keystore2` from crash-looping on plaintext/blocked `/data` (encrypted ROMs are untouched).
-- **Storage & Connectivity:** Hotplug-safe USB OTG and MicroSD (`/external_sd`), ADB, MTP, and fastbootd.
+- [x] Native horizontal (landscape) UI — 2944×1840 @ 120 Hz
+- [x] Touch & Wake
+- [x] Decryption (FBEv2 & decrypted/DFE auto-detection)
+- [x] Flashing (ROMs, ZIPs, images)
+- [x] Backup & Restore
+- [x] MTP & USB OTG Storage
+- [x] MicroSD Card (`/external_sd`)
+- [x] ADB & Fastbootd
+- [x] Factory Reset / Format Data
 
 ---
 
-## Installation
+## Screenshots
 
-### Option 1 — Recovery ZIP (Recommended)
-1. Boot into your current OrangeFox/TWRP recovery.
-2. Flash `OrangeFox-TB373FU-*-Recovery.zip` (or `-Recovery-NoEncrypt.zip` if decrypted).
-3. Reboot → Recovery.
+<table align="center">
+  <tr>
+    <td align="center"><img src="screenshots/files.png" alt="Files" width="440"/><br/><sub><b>Files</b></sub></td>
+    <td align="center"><img src="screenshots/menu.png" alt="Menu" width="440"/><br/><sub><b>Menu</b></sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="screenshots/reboot.png" alt="Reboot" width="440"/><br/><sub><b>Reboot</b></sub></td>
+    <td align="center"><img src="screenshots/format-data.png" alt="Format Data" width="440"/><br/><sub><b>Format Data</b></sub></td>
+  </tr>
+</table>
 
-### Option 2 — Fastboot
+---
+
+## Downloads
+
+| Variant | Use when |
+| :--- | :--- |
+| **Standard** (`*-vendor_boot.img` / `*-Recovery.zip`) | **Recommended.** Works on encrypted ROMs, decrypted ROMs, and stock kernel. |
+| **NoEncrypt** (`*-vendor_boot-NoEncrypt.img` / `*-Recovery-NoEncrypt.zip`) | Encryption flags removed from `vendor_boot`. **Decrypted setups only.** |
+| **Repack Kit** (`*-repack-kit.tar.gz`) | Optional kit for patching onto your own `vendor_boot.img`. |
+
+---
+
+## How to Flash
+
+### From Recovery (Recommended)
+1. Flash `OrangeFox-TB373FU-*-Recovery.zip` (or `-Recovery-NoEncrypt.zip` if decrypted).
+2. Reboot → Recovery.
+
+### From Fastboot
 ```bash
 fastboot flash vendor_boot OrangeFox-TB373FU-*-vendor_boot.img
 fastboot reboot recovery
 ```
 
-### Always keep a backup
-Before flashing a new recovery, keep a copy of your working `vendor_boot.img`:
-```bash
-fastboot flash vendor_boot /path/to/working_vendor_boot.img
-fastboot reboot recovery
-```
-
-> **Note:** Never flash a raw AOSP-built `out/target/product/TB373FU/vendor_boot.img` directly on TB373FU — it lacks the device's `frag[0]` platform/driver modules and proper 4-zero + Zstd-19 framing, which prevents both recovery and Android from booting.
-
 ---
 
-## Building (GitHub Actions & Local)
+## How to Build
 
-- **CI workflow:** [.github/workflows/build-orangefox.yml](.github/workflows/build-orangefox.yml) uses the official `OrangeFox/sync` (`14.1`) script, `12G` swap, and `ccache` inside `out/.ccache`.
-- CI **never** uploads raw AOSP `vendor_boot.img`. It always outputs a repack kit (`recovery.cpio.zst` + `tb373fu_crypto_profile` + `libminuitwrp.so` + repack/ZIP tools), and when `vendor_boot_base_url` (or `VENDOR_BOOT_BASE_URL` secret) is supplied, it also repacks the direct `.img` and `-Recovery.zip`.
-- **Included tools:**
-  - `tools/repack_ci_recovery.py` — extracts/patches recovery CPIO (injects `tb373fu_crypto_profile` and `libminuitwrp.so`), compresses with Zstd-19 + 4-zero prefix, and repacks only `frag[1]` into an approved `vendor_boot.img` base with updated `AVB0` SHA-256 footer.
-  - `tools/make_flashable_zip.py` — wraps a validated repacked `vendor_boot.img` into an A/B + device + SHA-256 + `VNDRBOOT` v4 checked recovery ZIP.
-  - `tools/make_landscape_theme.py` — generates `landscape_hdpi` from `portrait_hdpi`.
-
-### Local repack from a CI repack kit
 ```bash
-python3 tools/repack_ci_recovery.py \
-  --ci-image path/to/raw_ci_vendor_boot.img \
-  --crypto-bin tb373fu_crypto_profile \
-  --minui-bin libminuitwrp.so \
-  --out-zst recovery.cpio.zst \
-  --base path/to/stock_vendor_boot.img \
-  --out-image OrangeFox-TB373FU-vendor_boot.img
+# 1. Sync OrangeFox 14.1 source
+mkdir -p ~/fox_14.1
+git clone https://gitlab.com/OrangeFox/sync.git /tmp/fox_sync
+cd /tmp/fox_sync
+./orangefox_sync.sh --branch 14.1 --path ~/fox_14.1
 
-python3 tools/make_flashable_zip.py \
-  --image OrangeFox-TB373FU-vendor_boot.img \
-  --output OrangeFox-TB373FU-Recovery.zip
+# 2. Build using this device tree (kept outside the source tree)
+FOX_SOURCE_ROOT=~/fox_14.1 \
+VENDOR_BOOT_BASE=/path/to/vendor_boot.img \
+VALIDATION_INIT_BOOT=/path/to/init_boot.img \
+RECOVERY_OUTPUT=~/OrangeFox-TB373FU.img \
+bash build_fox.sh
 ```
+
+Cloud builds are also available under **Actions → Build OrangeFox Recovery (TB373FU)**.
 
 ---
 
 ## Credits
 
-- **TeamWin / TWRP** — recovery foundation
-- **OrangeFox Recovery Project** (`MrYacha`, `fordownloads`, `DarthJabba9`, `Ctapchuk`)
-- **XenoOP** — TB373FU device tree & maintenance
+- [TeamWin / TWRP](https://github.com/TeamWin) — recovery foundation
+- [OrangeFox Recovery Project](https://gitlab.com/OrangeFox) — `MrYacha`, `fordownloads`, `DarthJabba9`, `Ctapchuk`
+- Lenovo & MediaTek for kernel sources
